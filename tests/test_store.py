@@ -3,13 +3,24 @@
 import io
 import json
 import sqlite3
+import socket
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+from threading import Barrier
 from uuid import UUID
 
 import pytest
 
 from symbios.store import EventStore, ValidationError
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    def denied(*args, **kwargs):
+        raise AssertionError("event-store tests must not access the network")
+    monkeypatch.setattr(socket, "socket", denied)
+    monkeypatch.setattr(socket, "create_connection", denied)
+    monkeypatch.setattr(socket, "getaddrinfo", denied)
 
 
 def uid(number):
@@ -67,8 +78,8 @@ def test_persistence_reopen_and_migration(tmp_path):
         store.append(event(2))
         assert [e["seq"] for e in store.replay()] == [1, 2]
     with sqlite3.connect(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 1
-        db.execute("PRAGMA user_version=2")
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+        db.execute("PRAGMA user_version=99")
     with pytest.raises(ValidationError, match="unsupported"):
         EventStore(path)
     with sqlite3.connect(path) as db:
@@ -298,9 +309,12 @@ def test_sql_constraints_and_append_only_triggers(tmp_path):
 
 def test_concurrent_writers_allocate_unique_sequences(tmp_path):
     path = tmp_path / "events.sqlite"
+    ready = Barrier(4, timeout=10)
 
     def write(worker):
+        ready.wait()
         with EventStore(path) as store:
+            ready.wait()
             for index in range(10):
                 store.append(event(worker * 10 + index + 1))
 
@@ -341,3 +355,232 @@ def test_export_stream_failure_propagates(store):
     with pytest.raises(ValueError):
         store.export_jsonl(closed)
     assert len(store.replay()) == 1
+
+
+@pytest.mark.parametrize("conflict", ["id", "sequence"])
+def test_replace_cannot_overwrite_history(tmp_path, conflict):
+    path = tmp_path / "events.sqlite"
+    with EventStore(path) as store:
+        store.append(event())
+        before = store.replay()
+    with sqlite3.connect(path) as db:
+        db.execute("PRAGMA recursive_triggers=OFF")
+        values = (uid(1), uid(2000), 1, "{}") if conflict == "id" else (uid(2), uid(1000), 1, "{}")
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            db.execute("INSERT OR REPLACE INTO events VALUES (?, ?, ?, ?)", values)
+    with EventStore(path) as store:
+        assert store.replay() == before
+
+
+@pytest.mark.parametrize("candidate", ["", " ", "\n"])
+def test_empty_attempt_is_an_observed_submission(store, candidate):
+    submitted = event()
+    submitted["payload"]["candidate"] = candidate
+    store.append(submitted)
+    assert store.replay()[0]["payload"]["candidate"] == candidate
+
+
+@pytest.mark.parametrize("evidence", [{}, {"source": None}, {"source": ""}, {"source": "unknown"}])
+def test_outcome_requires_evidence_classification(store, evidence):
+    candidate = event(kind="outcome")
+    candidate["payload"]["evidence"] = evidence
+    with pytest.raises(ValidationError, match="evidence.source"):
+        store.append(candidate)
+    assert store.replay() == []
+
+
+@pytest.mark.parametrize("kind", ["correction", "context_confirmed"])
+def test_task_scope_requires_task_id(store, kind):
+    if kind == "context_confirmed":
+        store.append(event(1, "correction"))
+    candidate = event(2, kind)
+    candidate["task_id"] = None
+    with pytest.raises(ValidationError, match="task_id"):
+        store.append(candidate)
+
+
+@pytest.mark.parametrize("kind", ["context_confirmed", "context_revoked"])
+@pytest.mark.parametrize("task_id", [None, "different-synthetic-task"])
+def test_context_cannot_change_referenced_task(store, kind, task_id):
+    store.append(event(1, "correction"))
+    if kind == "context_revoked":
+        store.append(event(2, "context_confirmed"))
+    candidate = event(3, kind)
+    candidate["task_id"] = task_id
+    with pytest.raises(ValidationError, match="task"):
+        store.append(candidate)
+
+
+def test_unrelated_database_is_not_adopted(tmp_path):
+    path = tmp_path / "task.sqlite"
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE task_answers (answer TEXT)")
+    with pytest.raises(ValidationError, match="empty"):
+        EventStore(path)
+    with sqlite3.connect(path) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 0
+        assert db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall() == [("task_answers",)]
+
+
+def test_reopen_checks_schema_not_just_version(tmp_path):
+    path = tmp_path / "events.sqlite"
+    with EventStore(path) as store:
+        store.append(event())
+    with sqlite3.connect(path) as db:
+        db.execute("DROP TRIGGER events_no_delete")
+    with pytest.raises(ValidationError, match="schema"):
+        EventStore(path)
+
+
+def create_original_v1(path):
+    """Frozen original PR DDL, not imported from the current migration code."""
+    with sqlite3.connect(path) as db:
+        db.execute("""CREATE TABLE events (
+            event_id TEXT PRIMARY KEY NOT NULL,
+            session_id TEXT NOT NULL,
+            seq INTEGER NOT NULL CHECK (seq >= 1),
+            envelope TEXT NOT NULL,
+            UNIQUE (session_id, seq)
+        )""")
+        db.execute("""CREATE TRIGGER events_no_update BEFORE UPDATE ON events
+            BEGIN SELECT RAISE(ABORT, 'events are append-only'); END""")
+        db.execute("""CREATE TRIGGER events_no_delete BEFORE DELETE ON events
+            BEGIN SELECT RAISE(ABORT, 'events are append-only'); END""")
+        db.execute("PRAGMA user_version=1")
+        legacy = {**event(1, "outcome"), "seq": 1}
+        legacy["payload"]["evidence"] = {}  # Accepted by the original validator.
+        serialized = json.dumps(legacy)
+        db.execute("INSERT INTO events VALUES (?, ?, ?, ?)",
+                   (uid(1), uid(1000), 1, serialized))
+    return legacy, serialized
+
+
+def test_original_v1_migrates_without_rewriting_history(tmp_path):
+    path = tmp_path / "events.sqlite"
+    legacy, serialized = create_original_v1(path)
+    with EventStore(path) as store:
+        assert store.replay() == [legacy]
+        exported = io.StringIO()
+        assert store.export_jsonl(exported) == 1
+        assert json.loads(exported.getvalue()) == legacy
+        store.append(event(2))
+    with sqlite3.connect(path) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert db.execute("SELECT envelope FROM events WHERE seq=1").fetchone()[0] == serialized
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            db.execute("INSERT OR REPLACE INTO events VALUES (?, ?, ?, ?)",
+                       (uid(1), uid(1000), 1, "{}"))
+    with EventStore(path) as store:
+        assert [e["seq"] for e in store.replay()] == [1, 2]
+
+
+def test_failed_migration_rolls_back_ddl_version_and_data(tmp_path, monkeypatch):
+    import symbios.store as module
+
+    path = tmp_path / "events.sqlite"
+    _, serialized = create_original_v1(path)
+    with monkeypatch.context() as patch:
+        patch.setattr(module, "V2_STATEMENTS", (*module.V2_STATEMENTS, "INVALID SQL"))
+        with pytest.raises(sqlite3.OperationalError):
+            EventStore(path)
+    with sqlite3.connect(path) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert db.execute("SELECT sql FROM sqlite_master WHERE name='events_no_replace'").fetchone() is None
+        assert db.execute("SELECT envelope FROM events").fetchone()[0] == serialized
+    with EventStore(path) as store:
+        store.append(event(2))
+        assert [e["seq"] for e in store.replay()] == [1, 2]
+
+
+def test_replace_rowid_cannot_delete_history(tmp_path):
+    path = tmp_path / "events.sqlite"
+    with EventStore(path) as store:
+        store.append(event())
+    with sqlite3.connect(path) as db:
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            db.execute("INSERT OR REPLACE INTO events(rowid,event_id,session_id,seq,envelope) VALUES (1,?,?,?,?)",
+                       (uid(2), uid(2000), 1, "{}"))
+    with EventStore(path) as store:
+        assert store.replay() == [{**event(), "seq": 1}]
+
+
+@pytest.mark.parametrize("source", ["machine-verified", "self-reported", "annotated"])
+def test_evidence_classification_round_trips(store, source):
+    candidate = event(kind="outcome")
+    candidate["payload"]["evidence"]["source"] = source
+    store.append(candidate)
+    exported = io.StringIO()
+    store.export_jsonl(exported)
+    assert json.loads(exported.getvalue())["payload"]["evidence"]["source"] == source
+
+
+def test_session_scoped_context_can_have_null_task(store):
+    for number, kind in enumerate(("correction", "context_confirmed", "context_revoked"), 1):
+        candidate = event(number, kind)
+        candidate["task_id"] = None
+        if "scope" in candidate["payload"]:
+            candidate["payload"]["scope"] = "session"
+        store.append(candidate)
+    assert all(e["task_id"] is None for e in store.replay())
+
+
+@pytest.mark.parametrize("candidate", [None, 1, False, [], {}])
+def test_attempt_candidate_must_still_be_text(store, candidate):
+    submitted = event()
+    submitted["payload"]["candidate"] = candidate
+    with pytest.raises(ValidationError, match="candidate"):
+        store.append(submitted)
+
+
+def test_envelope_byte_limit_and_rollback(store):
+    from symbios.store import MAX_ENVELOPE_BYTES
+
+    candidate = {**event(), "seq": 1}
+    candidate["payload"]["extra"] = ""
+    size = len(json.dumps(candidate, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+    candidate["payload"]["extra"] = "a" * (MAX_ENVELOPE_BYTES - size + 1)
+    with pytest.raises(ValidationError, match="size limit"):
+        store.append(candidate)
+    candidate["payload"]["extra"] = candidate["payload"]["extra"][:-1]
+    store.append(candidate)
+    assert store.replay()[0] == candidate
+
+
+@pytest.mark.parametrize("text", ["é", "\x00"])
+def test_byte_limit_counts_utf8_and_json_escapes(store, text):
+    from symbios.store import MAX_ENVELOPE_BYTES
+
+    candidate = event()
+    candidate["payload"]["extra"] = text * (MAX_ENVELOPE_BYTES // 2)
+    with pytest.raises(ValidationError, match="size limit"):
+        store.append(candidate)
+    store.append(event())
+    assert store.replay()[0]["seq"] == 1
+
+
+def test_json_depth_limit(store):
+    from symbios.store import MAX_JSON_DEPTH
+
+    nested = None
+    for _ in range(MAX_JSON_DEPTH - 2):  # Envelope and payload are two containers.
+        nested = [nested]
+    candidate = event()
+    candidate["payload"]["extra"] = [nested]
+    with pytest.raises(ValidationError, match="nesting"):
+        store.append(candidate)
+    candidate["payload"]["extra"] = nested
+    store.append(candidate)
+    assert store.replay()[0]["payload"] == candidate["payload"]
+
+
+def test_commit_lock_failure_rolls_back_and_reuses_sequence(tmp_path):
+    path = tmp_path / "events.sqlite"
+    with EventStore(path, timeout=0.01) as store, sqlite3.connect(path) as reader:
+        reader.execute("BEGIN")
+        reader.execute("SELECT * FROM events").fetchall()
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            store.append(event())  # BEGIN/INSERT succeed; the shared reader blocks COMMIT.
+        reader.rollback()
+        assert store.replay() == []
+        store.append(event())
+        assert store.replay()[0]["seq"] == 1

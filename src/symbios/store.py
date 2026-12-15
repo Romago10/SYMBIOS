@@ -14,6 +14,12 @@ Configuration requires participant_id (pseudonymous or synthetic), integer seed,
 task_set_version, condition_assignment and data_mode (consent may be recorded as
 additional provenance). UUIDs use canonical lowercase hyphenated spelling so
 alternate representations cannot bypass ID/reference uniqueness.
+Outcome evidence.source is machine-verified, self-reported or annotated; this
+records provenance, not a store-side judgment of correctness. Empty attempt
+candidates are preserved as observed failed/empty submissions. Task-scoped
+corrections and confirmations require task_id; typed context links preserve it.
+New envelopes are limited to 1 MiB of compact UTF-8 JSON and 32 container levels
+to bound untrusted input. Existing records remain readable without rewriting.
 An assistance payload with model_backed=true requires model_id; callers must
 declare model use (a non-null model_id also records it). Cross-session references
 are rejected until an approved scope/authorization contract exists. No lifecycle
@@ -30,7 +36,7 @@ from pathlib import Path
 from typing import Any, TextIO
 from uuid import UUID
 
-from .migrations import STATEMENTS, VERSION
+from .migrations import STATEMENTS, V2_STATEMENTS, VERSION, schema_matches
 
 
 class ValidationError(ValueError):
@@ -48,6 +54,8 @@ FIELDS = {
     "event_type", "task_id", "condition", "policy_version", "model_id", "payload",
     "evidence_ids",
 }
+MAX_ENVELOPE_BYTES = 1024 * 1024
+MAX_JSON_DEPTH = 32
 
 
 def _require(ok: bool, message: str) -> None:
@@ -76,22 +84,36 @@ def _number(value: Any, field: str, nullable: bool = False) -> None:
              f"{field} must be finite and nonnegative")
 
 
-def _json(value: Any) -> None:
+def _json(value: Any, depth: int = 0) -> int:
     """Reject lossy Python-to-JSON coercions, non-finite values and invalid UTF-8."""
+    size = 0
     if type(value) is dict:
+        _require(depth < MAX_JSON_DEPTH, "JSON nesting exceeds limit")
         for key, child in value.items():
             _require(type(key) is str, "JSON object keys must be strings")
-            _json(key)
-            _json(child)
+            size += _json(key, depth + 1) + _json(child, depth + 1) + 2
+            _require(size <= MAX_ENVELOPE_BYTES, "envelope exceeds size limit")
     elif type(value) is list:
+        _require(depth < MAX_JSON_DEPTH, "JSON nesting exceeds limit")
         for child in value:
-            _json(child)
+            size += _json(child, depth + 1) + 1
+            _require(size <= MAX_ENVELOPE_BYTES, "envelope exceeds size limit")
     elif type(value) is str:
-        value.encode("utf-8")
+        _require(len(value) <= MAX_ENVELOPE_BYTES, "envelope exceeds size limit")
+        size = len(value.encode("utf-8"))
     else:
         _require(value is None or type(value) in (bool, int, float), "value is not JSON")
         if type(value) is float:
             _require(math.isfinite(value), "JSON numbers must be finite")
+        size = len(str(value))
+    _require(size <= MAX_ENVELOPE_BYTES, "envelope exceeds size limit")
+    return size
+
+
+def _serialize(event: dict[str, Any]) -> str:
+    encoded = json.dumps(event, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    _require(len(encoded.encode("utf-8")) <= MAX_ENVELOPE_BYTES, "envelope exceeds size limit")
+    return encoded
 
 
 def _validate(event: dict[str, Any]) -> None:
@@ -141,11 +163,13 @@ def _validate(event: dict[str, Any]) -> None:
     }[kind]
     _require(required <= payload.keys(), f"missing {kind} payload fields")
     for field in required & {
-        "target", "candidate", "scope", "fact", "source", "status", "reason", "scorer_version",
+        "target", "scope", "fact", "source", "status", "reason", "scorer_version",
     }:
         _text(payload[field], field)
     if "elapsed_ms" in required:
         _number(payload["elapsed_ms"], "elapsed_ms", nullable=True)
+    if kind in ("correction", "context_confirmed") and payload["scope"] == "task":
+        _text(event["task_id"], "task_id")
     if kind == "session_started":
         config = payload["configuration"]
         _require(type(config) is dict, "configuration must be an object")
@@ -156,6 +180,7 @@ def _validate(event: dict[str, Any]) -> None:
         _number(payload["probability"], "probability")
         _require(payload["probability"] <= 1, "probability must be <= 1")
     elif kind == "attempt":
+        _require(isinstance(payload["candidate"], str), "candidate must be a string")
         _require(type(payload["attempt_index"]) is int and payload["attempt_index"] >= 1,
                  "attempt_index must be a positive integer")
     elif kind == "assistance":
@@ -183,6 +208,8 @@ def _validate(event: dict[str, Any]) -> None:
         _require(payload["phase"] in ("pre", "training", "post", "transfer", "retention"),
                  "invalid outcome phase")
         _require(type(payload["evidence"]) is dict, "outcome evidence must be an object")
+        _require(payload["evidence"].get("source") in ("machine-verified", "self-reported", "annotated"),
+                 "evidence.source must be machine-verified, self-reported or annotated")
 
 
 class EventStore:
@@ -198,12 +225,20 @@ class EventStore:
         try:
             self._db.execute("BEGIN IMMEDIATE")
             version = self._db.execute("PRAGMA user_version").fetchone()[0]
+            if version not in (0, 1, VERSION):
+                raise ValidationError(f"unsupported database schema version {version}")
             if version == 0:
+                _require(self._db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE substr(name, 1, 7) != 'sqlite_' LIMIT 1"
+                ).fetchone() is None, "initialization requires an empty database")
                 for statement in STATEMENTS:
                     self._db.execute(statement)
-                self._db.execute(f"PRAGMA user_version = {VERSION}")
-            elif version != VERSION:
-                raise ValidationError(f"unsupported database schema version {version}")
+                version = 1
+            _require(schema_matches(self._db, version), "event store schema is missing or modified")
+            if version == 1:
+                for statement in V2_STATEMENTS:
+                    self._db.execute(statement)
+            self._db.execute(f"PRAGMA user_version = {VERSION}")
             self._db.commit()
         except BaseException:
             self._db.rollback()
@@ -224,7 +259,7 @@ class EventStore:
         _require(type(envelope) is dict, "envelope must be an object")
         try:
             _json(envelope)
-            event = json.loads(json.dumps(envelope, allow_nan=False))
+            event = json.loads(_serialize(envelope))
         except (RecursionError, UnicodeError, ValueError) as exc:
             raise ValidationError(f"invalid JSON envelope: {exc}") from exc
         _uuid(event.get("session_id"), "session_id")
@@ -241,7 +276,7 @@ class EventStore:
             self._db.execute(
                 "INSERT INTO events (event_id, session_id, seq, envelope) VALUES (?, ?, ?, ?)",
                 (event["event_id"], event["session_id"], seq,
-                 json.dumps(event, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)),
+                 _serialize(event)),
             )
             self._db.commit()
         except sqlite3.IntegrityError as exc:
@@ -268,6 +303,8 @@ class EventStore:
             _require(prior["seq"] < event["seq"], "reference must precede the event")
             if ref in typed:
                 _require(prior["event_type"] == typed[ref], "reference has the wrong event type")
+                if prior["payload"]["scope"] == "task":
+                    _require(prior["task_id"] == event["task_id"], "context reference task mismatch")
                 if kind == "context_confirmed":
                     _require(prior["payload"]["scope"] == payload["scope"], "confirmation scope mismatch")
         if kind == "prediction":

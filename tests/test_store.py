@@ -584,3 +584,33 @@ def test_commit_lock_failure_rolls_back_and_reuses_sequence(tmp_path):
         assert store.replay() == []
         store.append(event())
         assert store.replay()[0]["seq"] == 1
+
+
+@pytest.mark.parametrize("ddl", [
+    "CREATE TABLE unexpected (value TEXT)",
+    "CREATE INDEX unexpected ON events(seq)",
+    "CREATE VIEW unexpected AS SELECT event_id FROM events",
+    "CREATE TRIGGER unexpected AFTER INSERT ON events BEGIN SELECT RAISE(ABORT, 'unexpected'); END",
+])
+@pytest.mark.parametrize("version", [1, 2])
+def test_reopen_rejects_unexpected_schema_objects(tmp_path, ddl, version):
+    path = tmp_path / "events.sqlite"
+    if version == 1:
+        create_original_v1(path)
+    else:
+        with EventStore(path) as store:
+            store.append(event())
+    with sqlite3.connect(path) as db:
+        before = db.execute("SELECT envelope FROM events").fetchall()
+        db.execute(ddl)
+    with pytest.raises(ValidationError, match="schema"):
+        EventStore(path)
+    with sqlite3.connect(path) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == version
+        assert db.execute("SELECT envelope FROM events").fetchall() == before
+        assert db.execute("SELECT name FROM sqlite_master WHERE name='unexpected'").fetchone()
+        db.execute("DROP " + ddl.split()[1] + " unexpected")
+    with EventStore(path) as store:
+        assert len(store.replay()) == 1
+        store.append(event(2))
+        assert [record["seq"] for record in store.replay()] == [1, 2]

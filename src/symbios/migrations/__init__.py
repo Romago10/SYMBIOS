@@ -45,8 +45,16 @@ def schema_matches(db: sqlite3.Connection, version: int) -> bool:
     ))
     if version == 2:
         definitions["events_no_replace"] = V2_STATEMENTS[0]
+    # This database is dedicated to event storage. Check the complete
+    # user-defined schema, not just expected objects: an extra trigger can
+    # change append behavior even when every required definition is intact.
+    actual = dict(db.execute(
+        "SELECT name, sql FROM sqlite_master WHERE substr(name, 1, 7) != 'sqlite_'"
+    ))
+    if actual.keys() != definitions.keys():
+        return False
     for name, expected in definitions.items():
-        row = db.execute("SELECT sql FROM sqlite_master WHERE name = ?", (name,)).fetchone()
-        if row is None or row[0] is None or " ".join(row[0].split()) != " ".join(expected.split()):
+        sql = actual[name]
+        if sql is None or " ".join(sql.split()) != " ".join(expected.split()):
             return False
     return True

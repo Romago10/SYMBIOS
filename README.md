@@ -1,62 +1,112 @@
 # SYMBIOS
 
-An open-source human–AI reciprocal intelligence framework for adaptive collaboration, behavioral evaluation, and independent skill development.
+**A local-first framework for studying how humans and AI learn to collaborate.**
 
-**Status:** pre-alpha, runnable synthetic engineering prototype. No empirical effectiveness or novelty claims have been established.
+What happens when a person corrects an AI's approach rather than simply correcting its answer? SYMBIOS explores whether explicitly confirmed coaching principles can change how an AI offers support. Its companion evaluation module, PRAXIS, separates the performance achieved with assistance from what a learner can accomplish independently.
 
-SYMBIOS records and evaluates how humans and AI correct misunderstandings and adapt their collaboration over time. PRAXIS, its companion evaluation module, is designed to distinguish immediate assisted performance from independent performance, retention and transfer. The current scripted demonstration validates the engineering pipeline, not human learning or real model capability.
+> Pre-alpha research software. The runnable demonstration uses scripted synthetic data and a deterministic fake selector. It establishes that the engineering pipeline works, not that adaptive assistance improves human learning. Real-model evaluation and human participation remain separate.
+
+## How it works
+
+```mermaid
+flowchart TD
+    H["Human role: attempt, propose, confirm"] --> R["Session runner"]
+    R --> E[("SQLite interaction history")]
+    E --> P["SYMBIOS policy: permitted confirmed context"]
+    R --> P
+    P --> M["Fake selector or optional local Ollama"]
+    M --> P
+    P -->|"Validated coaching code"| R
+    R --> S["PRAXIS: isolated SQL task scorer"]
+    S -->|"Verified outcome"| E
+    E --> A["PRAXIS: phase-specific metrics and report"]
+```
+
+- The fixed policy sees the public task and observable attempt summaries. The adaptive policy may also retrieve relevant, explicitly confirmed and non-revoked context from the same session.
+- A selector chooses from a bounded coaching vocabulary; policy-authored text is rendered only after validation. It does not receive answer keys or execute tools.
+- The independent scorer measures correctness. The report keeps training attempts, unaided probes, missing observations and model provenance separate. Fixed model weights are not retrained.
 
 ## Run the demo
 
-Requirements: Python 3.11+ and a local checkout. The demo uses only Python's standard library and SQLite; no package installation, model, API key, server, or internet connection is needed after obtaining the source.
+Python 3.11 or newer. No API key, model, package installation, server or network access is needed after obtaining the source.
 
-From the repository root in **Windows PowerShell**:
+Clone the repository if needed:
+
+```sh
+git clone https://github.com/Romago10/SYMBIOS.git
+cd SYMBIOS
+```
+
+Windows PowerShell:
 
 ```powershell
-python --version
 $env:PYTHONPATH = "$PWD/src"
 python -m symbios.cli demo --seed 42 --output data/demo-42
 Invoke-Item data/demo-42/report.html
 ```
 
-On macOS/Linux:
+macOS/Linux:
 
-```bash
+```sh
 PYTHONPATH=src python -m symbios.cli demo --seed 42 --output data/demo-42
 ```
 
-Open `data/demo-42/report.html` in a browser. Choose a new output directory for every run; the command refuses to overwrite any existing directory. The seed fixes synthetic task scheduling and responses, not session IDs, timestamps or measured latency.
+Open `data/demo-42/report.html` in a browser. The output parent must already exist; use a new output directory each time. The command refuses to overwrite existing files. The seed fixes the synthetic task schedule and script cases, not IDs, timestamps or measured scorer latency.
 
-The report compares fixed and reciprocal assistance and exposes the sequence-numbered interaction evidence. The output directory also contains the SQLite event log, raw JSONL, metrics JSON, analysis-ready CSV, and manifest with provenance and file hashes. See the [demo walkthrough](docs/demo.md) for what to inspect, reproduce, and interpret.
+### What the demo produces
 
-## Version 0.1
+| Measure (seed 42) | Fixed | Adaptive |
+|---|---:|---:|
+| Training correct attempts | 4 / 12 | 6 / 12 |
+| Unaided transfer correct tasks | 4 / 5 observed | 4 / 5 observed |
+| Missing transfer observation | 1 | 1 |
+| Assistance events per six completed training tasks | 4 | 4 |
 
-- Local-first Python and SQLite; optional local Ollama adapter planned.
-- Evidence-linked interaction events and explicit, reversible context updates.
-- Automatically scored SQL tasks using synthetic data.
-- Versioned fixed and adaptive assistance based on an explicitly confirmed coaching vocabulary.
-- Matched scripted experiments, independent held-out probes, descriptive metrics, and offline exports.
+These differences are deliberately constructed by the script. They are not effect estimates, human observations or real model accuracy. See an [actual synthetic evidence trace](docs/example.md) for how to inspect a correction, its confirmation, and the resulting policy choice.
 
-No paid API, infrastructure, or external telemetry is required. Model weights remain fixed: adaptation refers to context and policy changes, not model retraining. Real inference and human participation are not enabled in this demo.
+The offline bundle contains an HTML report, SQLite event database, JSONL history, metrics JSON/CSV and a manifest with artifact hashes. See the [demo walkthrough](docs/demo.md) for reproducibility and interpretation.
 
-## Development
+## Under development
 
-See the [roadmap](ROADMAP.md), [architecture](docs/architecture.md), [data dictionary](docs/data_dictionary.md), [experiment protocol](experiments/protocol.md), and [agent instructions](AGENTS.md). GitHub issues are the live backlog.
+| Component | Current state |
+|---|---|
+| Append-only interaction history and explicit corrections | Implemented |
+| Fixed and confirmed-context adaptive policy | Implemented |
+| Isolated synthetic SQL tasks/scorer and paired metrics | Implemented |
+| Offline demo and evidence-linked report | Implemented |
+| Optional local Ollama selector adapter | Implemented; live smoke test pending |
+| Real-model selection benchmark | [Planned (#21)](https://github.com/Romago10/SYMBIOS/issues/21) |
+| Consenting self-pilot | Not implemented or authorized |
 
-The demo and its standard-library tests run directly from source:
+The code includes an optional loopback-only Ollama adapter, but the demo deliberately uses the fake selector. Real inference requires a preinstalled, license-reviewed model and an operator-confirmed trusted daemon with cloud features disabled. There is no automatic download, paid API, hosted service or telemetry. See [architecture](docs/architecture.md) and [the staged protocol](experiments/protocol.md).
 
-```powershell
-$env:PYTHONPATH = "$PWD/src"
-foreach ($name in @("tasks", "policy", "runner", "metrics", "cli")) {
-    python -m unittest discover -s tests -p "test_$name.py" -q
-    if ($LASTEXITCODE -ne 0) { break }
-}
+## Reproduce and contribute
+
+Run the standard-library checks from the repository root on Windows, macOS or Linux:
+
+```sh
+python scripts/check.py
 ```
 
-For the full pytest suite, including the legacy event-store tests, use a virtual environment with the project and development dependencies installed (`python -m pip install -e ".[dev]"` when dependency installation is available), then run `python -m pytest -q`. Dependency installation may require network access; it is not needed for the demo or the targeted standard-library checks.
+This checks imports, compilation and the unittest suites without dependencies. The original pytest-only store/import tests require the optional development dependency:
 
-## Research boundaries
+```sh
+python -m pip install -e ".[dev]"
+python -m pytest -q
+```
 
-The prototype is exploratory, not clinical software. No participant collection is authorized by the demo. A future consenting self-pilot requires a separately approved protocol, consent and retention/deletion plan; its results would be descriptive feasibility evidence, not population-level effects. Never commit participant transcripts, databases, credentials or identifiable records.
+Install dependencies only when available; the offline demo and standard-library checks do not need them. See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) for issue ownership, tests and review.
 
-Code license: MIT; see [LICENSE](LICENSE). Dataset and model licenses are independent.
+| Read more | |
+|---|---|
+| [Research landscape](docs/research.md) | Related research and artifact licensing |
+| [Behavioral framework](docs/behavioral_framework.md) | Behavioral measures and evidence labels |
+| [Architecture](docs/architecture.md) · [Data dictionary](docs/data_dictionary.md) | Interfaces and event contracts |
+| [Protocol](experiments/protocol.md) · [Technical review](docs/review.md) | Research gates, weaknesses and reproducible checks |
+| [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Open issues](https://github.com/Romago10/SYMBIOS/issues) | Engineering backlog and changes |
+
+## Research and privacy boundaries
+
+SYMBIOS is exploratory, not clinical software. No participant collection is authorized by this repository or the demo. A human pilot needs a separately approved consent process, retention/deletion plan, matched task forms and runner safeguards. Never commit private conversations, participant records, credentials or unreviewed datasets.
+
+The code is MIT-licensed; model and dataset licenses are independent. To cite the software, use [CITATION.cff](CITATION.cff) and record the exact commit used. See [SECURITY.md](SECURITY.md) for reporting.

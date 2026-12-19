@@ -1,14 +1,15 @@
-# Architecture decision log — v0.1 freeze proposal
+# Architecture decision log — v0.1 accepted contracts
 
 Prepared 2026-12-15 for [FND-01 / issue #2](https://github.com/Romago10/SYMBIOS/issues/2).
-**Status: proposed, awaiting owner approval. No contract is declared frozen by this draft.**
+**Status: owner approved groups A–F on 2026-12-15; ADR-001–011 accepted.**
+Implementation conformance and merge permission are separate gates.
 PR #1 was merged at `eb14a8cb5e2aebba7bc96f673b0be1ffe74a90c6`; that does not substitute
 for the explicit foundation review requested in issue #2. The store compatibility
 reference is PR #12 at `0026981e0f81c30ae605f38ee543eab73ed95340`.
 
-## Decisions requiring owner approval
+## Owner-approved decisions
 
-| Approval | Recommended decision | ADRs | Main consequence / alternative |
+| Approval | Approved decision | ADRs | Main consequence / alternative |
 |---|---|---|---|
 | A — platform and boundaries | Python 3.11+, standard-library core, separate SQLite event/task databases, fixed model weights, existing module ownership | 001–005 | Keep the local prototype small; web/cloud/training remain deferred |
 | B — event contract | Freeze the concrete fields in data_dictionary.md, including canonical UUIDs, next-sequence appends, 1 MiB / 32-level limits and explicit evidence source | 008 | Align producers with PR #12; alternative spellings or constraints require coordinated changes before freeze |
@@ -17,8 +18,8 @@ reference is PR #12 at `0026981e0f81c30ae605f38ee543eab73ed95340`.
 | E — privacy and pilot gate | Synthetic data by default; no real human records until explicit consent and an owner-approved retention/deletion plan | 011 | Optional self-pilot stays separately gated; this does not approve collecting participant data |
 | F — license and execution | Retain existing MIT code license and local-only tests; no hosted CI or additional spending without separate approval | 006–007 | Dataset/model rights remain separate; contract approval authorizes neither services nor merge |
 
-All six approvals are pending. The owner can approve or amend each group independently.
-No approval is inferred from silence, test success, an agent role or merging another PR.
+All six groups were explicitly approved at the reviewed commit. The durable approval
+reference is recorded below. No merge permission or pilot authorization was granted.
 
 ## How to record the freeze
 
@@ -33,34 +34,34 @@ No approval is inferred from silence, test success, an agent role or merging ano
 
 | Reviewed commit | Groups approved | Owner | Approval date | Approval reference |
 |---|---|---|---|---|
-| Pending | None | Pending | Pending | Pending |
+| `419ef7011a20a8abbd36bdea739799ea3e14f37f` | A–F | Romago10 | 2026-12-15 | [Owner approval record](https://github.com/Romago10/SYMBIOS/pull/13#issuecomment-7747526507) |
 
 ## ADR-001 — Local-first runtime
 
-- Status: proposed; approval group A; prepared 2026-12-15.
+- Status: accepted; approval group A; prepared 2026-12-15.
 - Context: the prototype must be reproducible with zero additional spend.
 - Options: local Python/SQLite; hosted services; a larger analytical stack.
-- Proposed decision: Python 3.11+ and standard-library core, local SQLite, optional
+- Decision: Python 3.11+ and standard-library core, local SQLite, optional
   loopback Ollama. Defer web API, vector database, cloud hosting and training.
 - Consequences: test the minimum Python version and the development runtime;
   scaling changes need demonstrated need. No new service is approved.
 
 ## ADR-002 — Adaptation without changing model weights
 
-- Status: proposed; approval groups A/C; prepared 2026-12-15.
+- Status: accepted; approval groups A/C; prepared 2026-12-15.
 - Context: context selection and scoring must remain independently testable.
 - Options: confirmed-context policy adaptation; unreviewed memory; model fine-tuning.
-- Proposed decision: fixed weights, versioned fixed/adaptive policies and explicit
+- Decision: fixed weights, versioned fixed/adaptive policies and explicit
   confirmation/revocation records. Apply ADR-009 retrieval rules.
 - Consequences: proposals are never silently promoted. Confirmation records a
   provenance-backed decision, not a claim that the store independently verified a fact.
 
 ## ADR-003 — Isolated synthetic task execution
 
-- Status: proposed; approval group A; prepared 2026-12-15.
+- Status: accepted; approval group A; prepared 2026-12-15.
 - Context: generated SQL is untrusted and must not operate on interaction records.
 - Options: isolated read-only task DB; shared task/event DB; model-judged correctness.
-- Proposed decision: deterministic scorer on a separate synthetic read-only database.
+- Decision: deterministic scorer on a separate synthetic read-only database.
   Deny writes, ATTACH, PRAGMA and extension loading for candidate SQL; enforce time/work
   and result limits. Task versions declare columns, ordering, duplicate, type and null
   semantics. Keys and held-out outcomes are never policy inputs.
@@ -71,10 +72,10 @@ No approval is inferred from silence, test success, an agent role or merging ano
 
 ## ADR-004 — Immutable evidence history
 
-- Status: proposed; approval groups A/C; prepared 2026-12-15.
+- Status: accepted; approval groups A/C; prepared 2026-12-15.
 - Context: corrections, revocations and missing observations must remain auditable.
 - Options: append-only events; mutable current-state records; summary-only storage.
-- Proposed decision: validated envelopes, transactional per-session sequence and immutable
+- Decision: validated envelopes, transactional per-session sequence and immutable
   records. Reject duplicate IDs, replacements and invalid prior references. Reports read
   history without rewriting it or turning null observations into zero.
 - Consequences: deletion of a whole local session database is an explicit privacy operation
@@ -82,10 +83,10 @@ No approval is inferred from silence, test success, an agent role or merging ano
 
 ## ADR-005 — Module ownership and interface boundaries
 
-- Status: proposed; approval group A; prepared 2026-12-15.
+- Status: accepted; approval group A; prepared 2026-12-15.
 - Context: independent modules need stable interfaces and file ownership.
 - Options: one repo with separate packages; separate repos; one coupled module.
-- Proposed decision: retain SYMBIOS and PRAXIS in one repo and architecture.md ownership.
+- Decision: retain SYMBIOS and PRAXIS in one repo and architecture.md ownership.
   Store validates storage; runner owns consent/lifecycle; policy owns permitted-context
   retrieval; scorer owns correctness; metrics owns denominators.
 - Consequences: freeze does not claim downstream modules are implemented. Interface
@@ -93,10 +94,10 @@ No approval is inferred from silence, test success, an agent role or merging ano
 
 ## ADR-006 — Local verification and approval gates
 
-- Status: proposed; approval group F; prepared 2026-12-15.
+- Status: accepted; approval group F; prepared 2026-12-15.
 - Context: hosted execution can incur costs; a proposed responsibility is not an assignment.
 - Options: local tests; hosted CI after explicit free-quota approval; paid execution.
-- Proposed decision: local tests with offline core tests. No hosted CI, paid API,
+- Decision: local tests with offline core tests. No hosted CI, paid API,
   paid infrastructure, automatic delegation, deployment, release, force-push or merge
   without applicable owner authorization. No automatic background spending.
 - Consequences: PRs report actual commands, runtimes, results and limitations.
@@ -104,20 +105,20 @@ No approval is inferred from silence, test success, an agent role or merging ano
 
 ## ADR-007 — Existing MIT code license
 
-- Status: proposed; approval group F; prepared 2026-12-15.
+- Status: accepted; approval group F; prepared 2026-12-15.
 - Context: LICENSE contains MIT terms, while foundation text calls the choice proposed.
 - Options: explicitly retain MIT; owner chooses another license before freeze.
-- Proposed decision: confirm existing MIT code license; no LICENSE changes in this PR.
+- Decision: confirm existing MIT code license; no LICENSE changes in this PR.
   Evaluate dataset/model licenses separately before adding or redistributing them.
 - Consequences: no implied license to third-party data, weights or participant content;
-  no claim of legal review or third-party clearance. Owner approval remains pending.
+  no claim of legal review or third-party clearance.
 
 ## ADR-008 — Event schema and compatibility
 
-- Status: proposed; approval group B; prepared 2026-12-15.
+- Status: accepted; approval group B; prepared 2026-12-15.
 - Context: initial prose left payload spellings, references and migration behavior open.
 - Options: freeze PR #12's concrete contract; revise producers/store together before freeze.
-- Proposed decision: adopt data_dictionary.md. Envelope schema_version is 1; SQLite
+- Decision: adopt data_dictionary.md. Envelope schema_version is 1; SQLite
   user_version is an independent migration number (2 in reviewed PR #12). Append input
   may omit seq; persisted/exported envelopes are complete.
 - Consequences: new appends are bounded and strictly validated. The v1-to-v2 DB migration
@@ -127,10 +128,10 @@ No approval is inferred from silence, test success, an agent role or merging ano
 
 ## ADR-009 — Evidence scope and authority
 
-- Status: proposed; approval group C; prepared 2026-12-15.
+- Status: accepted; approval group C; prepared 2026-12-15.
 - Context: the foundation allowed approved cross-session scope without authorization rules.
 - Options: same-session-only v0.1; design and approve cross-session permissions now.
-- Proposed decision: reject cross-session event references in v0.1. Evidence IDs identify
+- Decision: reject cross-session event references in v0.1. Evidence IDs identify
   prior committed events in that session; sequence defines causality, not wall-clock order.
   Typed context links retain the task for task-scoped records. Policy retrieves only
   confirmed, non-revoked, permitted facts. Human corrections need explicit human confirmation;
@@ -142,14 +143,14 @@ No approval is inferred from silence, test success, an agent role or merging ano
 
 ## ADR-010 — Metric units and missingness
 
-- Status: proposed; approval group D; prepared 2026-12-15.
+- Status: accepted; approval group D; prepared 2026-12-15.
 - Context: attempt accuracy, task accuracy and independent performance have different denominators.
 - Options: explicit per-measure denominators; blended score; silently dropping missing results.
-- Proposed decision: PRAXIS computes metrics at report/export time, separately from raw store
+- Decision: PRAXIS computes metrics at report/export time, separately from raw store
   JSONL. Group by condition, phase, task-set version and comparable model/policy configuration.
   Keep machine-verified, self-reported and annotated evidence separate.
 
-| Measure | Proposed unit, eligibility and denominator |
+| Measure | Approved unit, eligibility and denominator |
 |---|---|
 | Immediate accuracy | Correct machine-verified eligible attempts / attempts with observed boolean correctness during training; repeated attempts remain attempts, not independent tasks |
 | Independent / transfer / retention accuracy | Correct completed eligible unaided probe tasks / completed eligible probes with observed boolean correctness; one designated scored submission per probe, predeclared by task/runner; transfer uses held-out related tasks; retention needs an actual prespecified follow-up |
@@ -168,10 +169,10 @@ No approval is inferred from silence, test success, an agent role or merging ano
 
 ## ADR-011 — Local privacy and optional human pilot
 
-- Status: proposed; approval group E; prepared 2026-12-15.
+- Status: accepted; approval group E; prepared 2026-12-15.
 - Context: immutable records must not accidentally retain private or sensitive content.
 - Options: synthetic default with separately consented self-pilot; human input by default.
-- Proposed decision: synthetic fixtures/local storage by default. Real sessions need explicit
+- Decision: synthetic fixtures/local storage by default. Real sessions need explicit
   consent before retention, pseudonymous identifier, recorded consent/data mode, and an
   owner-approved retention/deletion plan before starting. No private metadata by default;
   no telemetry or participant records in GitHub. Stop a pilot on withdrawal.

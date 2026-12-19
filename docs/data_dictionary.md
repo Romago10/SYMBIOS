@@ -1,6 +1,6 @@
-# Data contract v0.1 — freeze proposal
+# Data contract v0.1 — owner approved
 
-**Pending owner approval under ADR-008/009/010/011 in [decisions.md](decisions.md).**
+**Owner-approved under ADR-008/009/010/011 in [decisions.md](decisions.md).**
 The store compatibility reference is PR #12 at
 `0026981e0f81c30ae605f38ee543eab73ed95340`. Runner/policy/metrics rules below
 are downstream contracts, not claims that the store enforces those responsibilities.

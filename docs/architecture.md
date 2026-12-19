@@ -1,7 +1,7 @@
-# Architecture v0.1 — freeze proposal
+# Architecture v0.1 — owner approved
 
-**Pending owner approval.** [decisions.md](decisions.md) lists approval groups and
-the record needed to freeze this contract for FND-01. This proposal does not authorize
+**Owner-approved; see [decisions.md](decisions.md) for the approval record.**
+This contract does not authorize
 merge, participant-data collection, paid services or hosted execution.
 
 A single local process is sufficient initially. Separate policy, task execution, evidence store and evaluation so they can be tested independently.
@@ -40,7 +40,7 @@ The store takes validated event envelopes (see data_dictionary.md), returns stab
 | Metrics/report | Pair eligible events, compute ADR-010 measures/denominators, retain missingness, separate phase/condition/source | Rewriting history or interpreting synthetic results as human learning |
 
 Store compatibility reference: PR #12 at `0026981e0f81c30ae605f38ee543eab73ed95340`.
-This proposal does not claim downstream modules are implemented; validate them in
+This contract does not claim downstream modules are implemented; validate them in
 their owning issues. Concrete event fields are in [data_dictionary.md](data_dictionary.md).
 v0.1 restricts evidence references to the current session. Cross-session reuse needs
 an ADR defining authorization, consent, scope and revocation. Envelope schema version

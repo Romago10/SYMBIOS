@@ -213,12 +213,166 @@ class MetricsTests(unittest.TestCase):
 
     def test_wait_is_counted_separately_as_zero_level(self):
         assistance=next(e for e in self.events if e["event_type"]=="assistance")
-        assistance["payload"].update({"type":"wait","prompt_level":0,"text":""})
+        assistance["payload"].update({"type":"wait","prompt_level":0,"text":"",
+                                      "requested":False,"model_backed":False,"selection_code":"wait"})
         assistance["model_id"]=None
         prompts=_group(self.session(),"training")["prompt_use"]
         self.assertEqual(prompts["by_type"]["wait"],1)
         self.assertEqual(prompts["by_level"]["0"],1)
         self.assertEqual(prompts["numerator"],4)
+
+    def _first_assistance(self):
+        return next(e for e in self.events if e["event_type"] == "assistance")
+
+    def _mark_model_backed_fixture(self):
+        # Deliberately relabeled synthetic records to exercise provenance only.
+        # No live model inference is performed or claimed.
+        config = self.events[0]["payload"]["configuration"]
+        config.update({"model_id": "synthetic-test-model:1", "model_backed": True})
+        for event in self.events:
+            if event["event_type"] == "assistance":
+                event["model_id"] = config["model_id"]
+                event["payload"]["model_backed"] = True
+
+    def _assert_training_provenance_exclusion(self, reason):
+        session = self.session()
+        group = _group(session, "training")
+        self.assertEqual(session["status"], "incomplete")
+        self.assertEqual(group["accuracy"]["exclusion_reasons"], {reason: 2})
+        self.assertEqual(group["accuracy"]["denominator"], 10)
+        self.assertEqual(group["accuracy"]["excluded"], 2)
+        self.assertEqual(group["invalid_tasks"], 1)
+        self.assertEqual(group["prompt_use"]["denominator"], 5)
+        self.assertEqual(group["prompt_use"]["exclusion_reasons"], {reason: 1})
+        task = next(t for t in group["tasks"] if t["status"] == "excluded")
+        self.assertIsNone(task["final_correct"])
+        self.assertEqual(task["final_reason"], reason)
+        self.assertEqual(_group(session, "transfer")["accuracy"]["missing_reasons"].get(
+            "matched_training_incomplete"), 1)
+
+    def test_fake_and_model_backed_declarations_must_agree(self):
+        for synthetic_model_backed in (False, True):
+            for mismatch in ("flag", "id", "null_id", "policy"):
+                with self.subTest(synthetic_model_backed=synthetic_model_backed, mismatch=mismatch):
+                    self.events = copy.deepcopy(type(self).events)
+                    if synthetic_model_backed:
+                        self._mark_model_backed_fixture()
+                    event = self._first_assistance()
+                    if mismatch == "flag":
+                        event["payload"]["model_backed"] = not event["payload"]["model_backed"]
+                    elif mismatch == "id":
+                        event["model_id"] = "other-model:1"
+                    elif mismatch == "null_id":
+                        event["model_id"] = None
+                    else:
+                        event["policy_version"] = "other-policy"
+                    self._assert_training_provenance_exclusion(
+                        "assistance_version_mismatch" if mismatch == "policy"
+                        else "assistance_model_provenance_mismatch")
+
+    def test_legacy_missing_or_nonboolean_flags_are_not_assumed(self):
+        for field in ("requested", "model_backed"):
+            for bad in (None, 0, 1, "false", "missing"):
+                with self.subTest(field=field, bad=bad):
+                    self.events = copy.deepcopy(type(self).events)
+                    payload = self._first_assistance()["payload"]
+                    if bad == "missing":
+                        del payload[field]
+                    else:
+                        payload[field] = bad
+                    self._assert_training_provenance_exclusion(
+                        "assistance_provenance_missing_or_invalid")
+        # A legacy record without either optional payload field is still
+        # accepted by EventStore, preserved in replay and excluded in reporting.
+        self.events = copy.deepcopy(type(self).events)
+        payload = self._first_assistance()["payload"]
+        del payload["requested"]
+        del payload["model_backed"]
+        with EventStore(":memory:") as store:
+            for event in self.events:
+                store.append(event)
+            self.assertEqual(store.replay(), self.events)
+        self._assert_training_provenance_exclusion("assistance_provenance_missing_or_invalid")
+
+    def test_requested_wait_carries_selector_provenance(self):
+        for synthetic_model_backed in (False, True):
+            with self.subTest(synthetic_model_backed=synthetic_model_backed):
+                self.events = copy.deepcopy(type(self).events)
+                if synthetic_model_backed:
+                    self._mark_model_backed_fixture()
+                event = self._first_assistance()
+                event["payload"].update({"type": "wait", "prompt_level": 0, "text": "",
+                                         "requested": True, "selection_code": "wait"})
+                self.assertEqual(self.session()["status"], "completed")
+                self.assertEqual(_group(self.session(), "training")["prompt_use"]["by_type"]["wait"], 1)
+                event["model_id"] = None
+                self._assert_training_provenance_exclusion("assistance_model_provenance_mismatch")
+                event["model_id"] = "wrong:1"
+                self._assert_training_provenance_exclusion("assistance_model_provenance_mismatch")
+
+    def test_no_request_wait_does_not_inherit_assigned_model(self):
+        self._mark_model_backed_fixture()
+        event = self._first_assistance()
+        event["model_id"] = None
+        event["payload"].update({"type": "wait", "prompt_level": 0, "text": "",
+                                 "requested": False, "model_backed": False,
+                                 "selection_code": "wait"})
+        self.assertEqual(self.session()["status"], "completed")
+        self.assertEqual(_group(self.session(), "training")["prompt_use"]["by_type"]["wait"], 1)
+        original = copy.deepcopy(self.events)
+        for field, bad in (("model_id", "synthetic-test-model:1"), ("model_backed", True),
+                           ("type", "conceptual_hint")):
+            with self.subTest(field=field):
+                self.events = copy.deepcopy(original)
+                e = self._first_assistance()
+                if field == "model_id":
+                    e[field] = bad
+                else:
+                    e["payload"][field] = bad
+                self._assert_training_provenance_exclusion("assistance_no_request_provenance_mismatch")
+
+    def test_invalid_session_model_configuration_is_unreportable(self):
+        for changes in (
+            {"model_backed": 1}, {"model_backed": "false"}, {"model_backed": None},
+            {"model_backed": True, "model_id": None}, {"model_id": " "},
+            {"model_id": 5}, {"policy_version": ""},
+        ):
+            with self.subTest(changes=changes):
+                self.events = copy.deepcopy(type(self).events)
+                self.events[0]["payload"]["configuration"].update(changes)
+                self.assertEqual(self.session()["reason"], "invalid_configuration_provenance")
+        self.events = copy.deepcopy(type(self).events)
+        del self.events[0]["payload"]["configuration"]["model_backed"]
+        self.assertEqual(self.session()["reason"], "missing_configuration_provenance")
+
+    def test_provenance_conflict_does_not_enter_matched_task_denominator(self):
+        records = copy.deepcopy(type(self).both)
+        event = next(e for e in records if e["event_type"] == "assistance")
+        event["payload"]["model_backed"] = True
+        report = build_report(records)
+        compared = report["matched_comparisons"][0]["phases"]["training"]
+        self.assertEqual(compared["denominator"], 5)
+        self.assertEqual(compared["excluded"], 1)
+        self.assertEqual(compared["exclusion_reasons"], {"ineligible_task_pair": 1})
+        pair = next(p for p in compared["pairs"] if p["task_id"] == event["task_id"])
+        self.assertIsNone(pair["difference"])
+        self.assertIn(None, (pair["baseline_correct"], pair["adaptive_correct"]))
+
+    def test_different_assigned_model_identity_or_backing_is_not_comparable(self):
+        for changes in ({"model_id": "other:1"}, {"model_backed": True}):
+            with self.subTest(changes=changes):
+                records = copy.deepcopy(type(self).both)
+                start = next(e for e in records if e["event_type"] == "session_started")
+                start["payload"]["configuration"].update(changes)
+                sid = start["session_id"]
+                for e in records:
+                    if e["session_id"] == sid and e["event_type"] == "assistance":
+                        e["model_id"] = start["payload"]["configuration"]["model_id"]
+                        e["payload"]["model_backed"] = start["payload"]["configuration"]["model_backed"]
+                report = build_report(records)
+                self.assertTrue(all(s["status"] == "completed" for s in report["sessions"]))
+                self.assertEqual(report["matched_comparisons"][0]["reason"],
+                                 "unmatched_configuration_or_plan")
 
     def test_empty_report_does_not_invent_zero_accuracy(self):
         report=build_report([])

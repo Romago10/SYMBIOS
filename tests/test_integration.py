@@ -1,7 +1,7 @@
 """REV-01 cross-module synthetic verification (no inference or human records).
 
-The expected-failure tests expose known provenance and byte-integrity gaps;
-promote them to normal passing regressions when the owning issues are fixed.
+The remaining expected-failure test documents the known byte-integrity gap;
+promote it to a normal passing regression when the owning issue is fixed.
 """
 import copy
 import hashlib
@@ -202,12 +202,9 @@ class IntegrationReviewTests(unittest.TestCase):
                 self.assertEqual(len(store.replay()), manifest["event_count"])
             self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), digest)
 
-    @unittest.expectedFailure
     def test_report_must_exclude_conflicting_model_backed_provenance(self):
-        # Known defect on merged main: _review checks model_id/policy_version
-        # but not the assistance model_backed flag against the session config.
-        # Store accepts this syntactically valid event; metrics must not
-        # silently attribute it to a non-model-backed condition.
+        # REV-01 regression: the store accepts this syntactically valid event;
+        # the report must not attribute it to a non-model-backed condition.
         with EventStore(":memory:") as store:
             run_matched(store, seed=42)
             events = copy.deepcopy(store.replay())

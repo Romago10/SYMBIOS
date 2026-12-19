@@ -1,7 +1,6 @@
 """REV-01 cross-module synthetic verification (no inference or human records).
 
-The remaining expected-failure test documents the known byte-integrity gap;
-promote it to a normal passing regression when the owning issue is fixed.
+Includes regression checks for the two findings documented in REV-01.
 """
 import copy
 import hashlib
@@ -187,11 +186,9 @@ class IntegrationReviewTests(unittest.TestCase):
                 report = build_report(rows)
                 self.assertEqual(report["sessions"][0]["status"], "incomplete")
 
-    @unittest.expectedFailure
     def test_reopen_current_schema_should_preserve_database_artifact_bytes(self):
-        # Known integrity/usability defect: EventStore currently writes
-        # PRAGMA user_version on every open, even when no migration is needed.
-        # An ordinary read-only SQLite URI already preserves the digest.
+        # REV-01 regression: re-opening a clean current-schema file for
+        # replay must not change the original manifest's database digest.
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)/"demo"
             manifest = create_demo(directory)

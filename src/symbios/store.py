@@ -238,7 +238,10 @@ class EventStore:
             if version == 1:
                 for statement in V2_STATEMENTS:
                     self._db.execute(statement)
-            self._db.execute(f"PRAGMA user_version = {VERSION}")
+                # A version assignment is a database write, even when its
+                # value is unchanged. Only write it with a real migration so
+                # opening a clean current-schema artifact preserves its bytes.
+                self._db.execute(f"PRAGMA user_version = {VERSION}")
             self._db.commit()
         except BaseException:
             self._db.rollback()

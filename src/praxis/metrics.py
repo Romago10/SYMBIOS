@@ -12,7 +12,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
 
-REPORT_VERSION = "praxis-descriptive-v1"
+REPORT_VERSION = "praxis-descriptive-v2"
 _PHASES = ("pre", "training", "post", "transfer", "retention")
 _KINDS = {"task_presented", "prediction", "attempt", "assistance", "outcome"}
 _SOURCES = ("machine-verified", "self-reported", "annotated")
@@ -114,6 +114,35 @@ class _Task:
         return self.observed(self.final_attempt)
 
 
+def _nonempty_text(value: object) -> bool:
+    return type(value) is str and bool(value.strip())
+
+
+def _assistance_provenance_error(event: dict, config: dict) -> str | None:
+    """Require explicit invocation provenance; these are declarations, not attestation.
+
+    Legacy storage may omit model_backed/requested. That history remains
+    replayable, but the report cannot safely infer whether a selector ran.
+    Current policy distinguishes a requested selector-chosen wait (same
+    provenance as any other requested action) from a no-request wait.
+    """
+    if event["policy_version"] != config["policy_version"]:
+        return "assistance_version_mismatch"
+    payload = event["payload"]
+    requested, backed = payload.get("requested"), payload.get("model_backed")
+    if type(requested) is not bool or type(backed) is not bool:
+        return "assistance_provenance_missing_or_invalid"
+    model_id = event["model_id"]
+    if not requested:
+        if payload["type"] != "wait" or model_id is not None or backed:
+            return "assistance_no_request_provenance_mismatch"
+        return None
+    if (not _nonempty_text(model_id) or model_id != config["model_id"]
+            or backed is not config["model_backed"]):
+        return "assistance_model_provenance_mismatch"
+    return None
+
+
 def _review(plan: dict, events: list[dict], config: dict) -> _Task:
     t = _Task(plan, events)
     presentations = [e for e in events if e["event_type"] == "task_presented"]
@@ -166,10 +195,14 @@ def _review(plan: dict, events: list[dict], config: dict) -> _Task:
             t.invalid = "events_after_task_completion"
         else:
             t.final_attempt = a
-    if any(e["policy_version"] != config["policy_version"] or
-           (e["payload"]["type"] != "wait" and e["model_id"] != config["model_id"])
-           for e in t.assistance):
-        t.invalid = t.invalid or "assistance_version_mismatch"
+    # A probe with any recorded assistance is ineligible regardless of
+    # whether the record also has a provenance error (no-inference wait too).
+    if t.assistance and plan["phase"] != "training" and plan["condition"] == "unaided":
+        t.invalid = t.invalid or "assistance_during_probe"
+    for assistance in t.assistance:
+        reason = _assistance_provenance_error(assistance, config)
+        if reason:
+            t.invalid = t.invalid or reason
     return t
 
 
@@ -466,6 +499,14 @@ def _session(events: list[dict]) -> dict:
         return {"session_id": sid, "status": "unreportable", "reason": "non_synthetic_mode_not_supported"}
     if not all(k in config for k in _CONFIG_KEYS):
         return {"session_id": sid, "status": "unreportable", "reason": "missing_configuration_provenance"}
+    # Check types, not Python truthiness/equality (True == 1).
+    # Null model identity is only meaningful for an unbacked assignment;
+    # a requested selector still needs a declared ID on both records.
+    if (type(config["model_backed"]) is not bool
+            or not _nonempty_text(config["policy_version"])
+            or (config["model_id"] is not None and not _nonempty_text(config["model_id"]))
+            or (config["model_backed"] and config["model_id"] is None)):
+        return {"session_id": sid, "status": "unreportable", "reason": "invalid_configuration_provenance"}
     try:
         plan = _plan(config)
     except ValueError as exc:

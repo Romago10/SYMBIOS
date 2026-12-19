@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use this research software, please cite the repository and record the exact commit used."
+title: "SYMBIOS: Human-AI Reciprocal Intelligence and Behavioral Evaluation"
+type: software
+authors:
+  - name: "SYMBIOS contributors"
+version: "0.1.0a0"
+license: MIT
+repository-code: "https://github.com/Romago10/SYMBIOS"
+url: "https://github.com/Romago10/SYMBIOS"
+keywords:
+  - human-ai interaction
+  - behavioral evaluation
+  - adaptive coaching
+  - reproducible research
+  - local-first

@@ -78,7 +78,8 @@ The offline bundle contains an HTML report, SQLite event database, JSONL history
 | Real-model selection benchmark | [Implemented](docs/selector-benchmark.md); [initial owner-reported local results](docs/live-selector-results.md) |
 | Contextual relevance diagnostic | [Known-case diagnostic](docs/relevance-diagnostic.md); owner-run results reported |
 | Conditional coaching applicability | [New synthetic contrast benchmark](docs/conditional-benchmark.md); owner-run results reported |
-| Observable need routing | [Diagnostic](docs/need-routing-diagnostic.md); owner review and live run pending |
+| Observable need routing | [Diagnostic](docs/need-routing-diagnostic.md); owner-reported 4/8 → 8/8 on known synthetic probes |
+| Cross-domain observable coaching requests | [Prospective diagnostic](docs/cross-domain-benchmark.md); owner annotation before local inference |
 | Consenting self-pilot | Not implemented or authorized |
 
 The code includes an optional loopback-only Ollama adapter, but the demo deliberately uses the fake selector. The separate [selector benchmark](docs/selector-benchmark.md) evaluates frozen synthetic coaching choices; run its fake mode before any approved local-model smoke test. Real inference requires a preinstalled, license-reviewed model and an operator-confirmed trusted daemon with cloud features disabled. There is no automatic download, paid API, hosted service or telemetry. See [architecture](docs/architecture.md) and [the staged protocol](experiments/protocol.md).

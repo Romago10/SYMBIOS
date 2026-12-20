@@ -56,3 +56,31 @@ Use a new directory for repeats; preserve original failures. On macOS/Linux use 
 - If observable classification succeeds and routed final selection improves without control regression, it supports exploring a modular system on **frozen unseen tasks and independently reviewed labels in a different domain**; it does not establish generalization or better learning. If classifier fails, inspect categories, ambiguity, observation-to-category errors and compare a second appropriately licensed local model before adding more coaching logic. If classification succeeds but routing degrades (e.g., unavailable specific principle), review the authored mapping and authorization constraints separately.
 
 Fake expectation: direct first-visible selector returns 4/8 probes, routed constant `general_start` returns 0/8, by construction; it does not learn or classify. Offline tests mock HTTP and verify one chat per requested trial, exact observation-only payload, unchanged model configuration, no case label or rule identifiers in classifier input, permitted-only mapping, malformed outputs, no-overwrite behavior and suppression on unstable model identity. Live inference pending owner review and execution. No human-pilot authorization or claim of clinical usefulness.
+
+## Owner-reported local run (2026-12-19)
+
+After updating to main commit `a74ab87`, the owner ran NEED-01 locally with
+`qwen3:4b`, seed 42, one repetition and a 180-second timeout. The console
+summary reported 24 rows, 22 requested chat exchange attempts (11 per arm),
+two no-request gates, zero failures, no response-model mismatches, consistent
+inventory digest and server version (0.40.25). The full files and manifest
+have **not** been independently audited.
+
+| Observed measure | Direct | Need-routed |
+|---|---:|---:|
+| Preferred probe action | 4/8 | 8/8 |
+| Both contrasting obstacles correct | 1/4 | 4/4 |
+| Requested control preferred | 3/3 | 3/3 |
+| Need classification match, probes | Not applicable | 8/8 |
+| Need classification match, controls | Not applicable | 3/3 |
+| Technical failures | 0/11 | 0/11 |
+| Route fallbacks | Not applicable | 0 |
+
+Eight matched observed probe pairs yielded a difference of +0.50 (four improved,
+four unchanged, zero worsened). These results support investigating a separation
+between recognizing an expressed need and choosing an authorized coaching action,
+not a conclusion about classification accuracy in unknown settings. The taxonomy
+and map were authored after studying these very cases; the difference is a bundled
+architectural change rather than a causal estimate of any single component.
+[XDOM-01](cross-domain-benchmark.md) tests portability of the architecture with
+a newly authored non-SQL taxonomy and a separate pre-inference owner annotation.

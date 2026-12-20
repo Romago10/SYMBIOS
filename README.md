@@ -74,8 +74,9 @@ The offline bundle contains an HTML report, SQLite event database, JSONL history
 | Fixed and confirmed-context adaptive policy | Implemented |
 | Isolated synthetic SQL tasks/scorer and paired metrics | Implemented |
 | Offline demo and evidence-linked report | Implemented |
-| Optional local Ollama selector adapter | Implemented; live smoke test pending |
-| Real-model selection benchmark | [Implemented and tested offline](docs/selector-benchmark.md); actual local inference pending |
+| Optional local Ollama selector adapter | Implemented; owner-run local smoke completed |
+| Real-model selection benchmark | [Implemented](docs/selector-benchmark.md); [initial owner-reported local results](docs/live-selector-results.md) |
+| Contextual relevance diagnostic | [Known-case diagnostic](docs/relevance-diagnostic.md); live run pending |
 | Consenting self-pilot | Not implemented or authorized |
 
 The code includes an optional loopback-only Ollama adapter, but the demo deliberately uses the fake selector. The separate [selector benchmark](docs/selector-benchmark.md) evaluates frozen synthetic coaching choices; run its fake mode before any approved local-model smoke test. Real inference requires a preinstalled, license-reviewed model and an operator-confirmed trusted daemon with cloud features disabled. There is no automatic download, paid API, hosted service or telemetry. See [architecture](docs/architecture.md) and [the staged protocol](experiments/protocol.md).

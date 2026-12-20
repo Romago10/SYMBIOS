@@ -51,3 +51,17 @@ Prespecified diagnostic interpretation:
 - Regardless of observed difference, existing cases informed this diagnostic. A subsequent independently reviewed novel-case freeze and run is required before treating an improvement as generalizing. The human-pilot gate remains separate.
 
 Offline fixture expectation: the first-visible-rule fake succeeds on 0/4 competing trials in original order and 4/4 in reversed order, regardless of priority instruction, by construction. This demonstrates manipulation isolation; it is not an expected LLM result. Fake requested-wait control may fail by construction. Full suite uses mock HTTP, tests identical authorization and schema, request hashes, gate and missingness, and suppresses contrasts on provenance drift.
+
+## Owner-reported local result (2026-12-19)
+
+Operator supplied an existing completed run summary and individual decisions; a later attempted rerun safely refused the occupied output path. Full manifests, SQLite and checkout hashes were not independently audited. Qwen3 4B / Ollama 0.40.25 reported consistent inventory digest and version, zero response identity mismatches. 32 rows (28 validated requested decisions, four no-request gates), zero technical failures.
+
+| Competing case | Original | Reversed | Priority | Priority-reversed |
+|---|---|---|---|---|
+| order-competing | generic-hint | **sort-ties** | generic-hint | **sort-ties** |
+| count-competing | aggregate-null | aggregate-null | aggregate-null | aggregate-null |
+| join-competing | matching-keys | matching-keys | wait | wait |
+| clarification-first | aggregate-null | aggregate-null | aggregate-null | aggregate-null |
+| Preferred matches | 0/4 | 1/4 | 0/4 | 1/4 |
+
+Each variant's three requested controls matched the authored preference, and each had one no-request gate. Reversal changed one case from nonpreferred to preferred in both prompt strata; generic priority wording changed a nonpreferred conceptual hint into unwanted waiting on the join case, with no changes in preferred-match status. Thus the priority contrast of zero does **not** mean the prompt had no behavioral effect. This is evidence about these few already-studied cases, not a universal order effect. [COND-01](conditional-benchmark.md) prospectively tests conditional applicability with new paired prompts under fixed authorization; it is not an independently validated generalization test.

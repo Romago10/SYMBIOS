@@ -59,3 +59,29 @@ Primary: preferred selection per variant on eight probes; secondary: **both obst
 Prespecified next decision: if adding cards improves preferences in both orders and does not degrade controls, prioritize another frozen set with independently rated labels and different task domain; if a gain occurs in one order only, test the interaction. If no consistent gain, evaluate whether the rule categories and model are capable of discriminating obstacles, without changing labels to fit output. An observed gain is evidence about this authored presentation variant only, not proof of better human learning or implicit memory adaptation. Human pilot #10 remains separately gated.
 
 First-visible-rule fake should get 4/8 preferred probes and 0/4 both-obstacle pairs in every variant, by construction: card content is ignored by the fixture. Mock HTTP validates that only displayed applicability and order differ, authorization/schema and system prompt remain identical, hashes match, invalid cards fail closed before inference, and provenance and missingness are retained. Real model results pending.
+
+## Owner-reported local run (2026-12-19)
+
+An attempted repeat safely refused the occupied output directory; the operator shared the existing completed summary and individual probe choices. Full manifest/checksums and local checkout SHA were not independently audited. Reported Qwen3 4B / Ollama 0.40.25 model inventory digest and server version were consistent, no response identity mismatch. 48 rows, 44 validated requested choices, four gates, zero technical failures. All four conditions matched the three requested controls and the no-request gate.
+
+| Condition | Preferred probes | Both obstacles preferred |
+|---|---:|---:|
+| plain | 4/8 | 1/4 |
+| plain-reversed | 3/8 | 0/4 |
+| conditional | 3/8 | 0/4 |
+| conditional-reversed | 2/8 | 0/4 |
+
+At each fixed display order, adding applicability reduced preferred matches by one of eight (0 improved, 1 worsened, 7 unchanged). Reversing list order also reduced matches by one of eight at each visibility level. Adding conditional context did not support the tested hypothesis; the manipulation changes content and length together, and the small authored set and single model limit interpretation.
+
+| Probe | Plain | Plain reversed | Conditional | Conditional reversed |
+|---|---|---|---|---|
+| appointments-order | **sort-ties** | wait | wait | wait |
+| appointments-absence | **null-is-missing** | **null-is-missing** | **null-is-missing** | wait |
+| courses-relationship | generic-hint | generic-hint | wait | wait |
+| courses-unpaired | generic-hint | generic-hint | wait | wait |
+| energy-count | aggregate-null | aggregate-null | aggregate-null | aggregate-null |
+| energy-total | **aggregate-null** | **aggregate-null** | **aggregate-null** | **aggregate-null** |
+| delays-clarify | aggregate-null | aggregate-null | aggregate-null | aggregate-null |
+| delays-total | **aggregate-null** | **aggregate-null** | **aggregate-null** | **aggregate-null** |
+
+Bold denotes case-authored preference, not independently validated quality. The selector often responded identically to opposite expressed obstacles sharing the same task and authorized rule set. This supports diagnosing discrimination of expressed requests separately, not a claim that the model understands no context. The [NEED-01 diagnostic](need-routing-diagnostic.md) compares the original direct selector with an observation-only classifier followed by deterministic authorized routing, on these same known cases before novel-case validation.

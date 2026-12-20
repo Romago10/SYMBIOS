@@ -75,10 +75,10 @@ The offline bundle contains an HTML report, SQLite event database, JSONL history
 | Isolated synthetic SQL tasks/scorer and paired metrics | Implemented |
 | Offline demo and evidence-linked report | Implemented |
 | Optional local Ollama selector adapter | Implemented; live smoke test pending |
-| Real-model selection benchmark | [Planned (#21)](https://github.com/Romago10/SYMBIOS/issues/21) |
+| Real-model selection benchmark | [Implemented and tested offline](docs/selector-benchmark.md); actual local inference pending |
 | Consenting self-pilot | Not implemented or authorized |
 
-The code includes an optional loopback-only Ollama adapter, but the demo deliberately uses the fake selector. Real inference requires a preinstalled, license-reviewed model and an operator-confirmed trusted daemon with cloud features disabled. There is no automatic download, paid API, hosted service or telemetry. See [architecture](docs/architecture.md) and [the staged protocol](experiments/protocol.md).
+The code includes an optional loopback-only Ollama adapter, but the demo deliberately uses the fake selector. The separate [selector benchmark](docs/selector-benchmark.md) evaluates frozen synthetic coaching choices; run its fake mode before any approved local-model smoke test. Real inference requires a preinstalled, license-reviewed model and an operator-confirmed trusted daemon with cloud features disabled. There is no automatic download, paid API, hosted service or telemetry. See [architecture](docs/architecture.md) and [the staged protocol](experiments/protocol.md).
 
 ## Reproduce and contribute
 

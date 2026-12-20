@@ -9,7 +9,9 @@ This is a staged engineering and exploratory research plan, not authorization to
 - Record predictions before outcomes, corrections/confirmations and revocations, attempted support, scores, latency/missingness, versions and evidence. Report counts and phase-specific denominators rather than an intelligence score.
 - Counterbalance order by seed parity, isolate session context, inspect all missing/excluded trials and reproduce semantic behavior. See [REV-01](../docs/review.md) for actual checks and limitations.
 
-## Stage B — Real local model selection (proposed; LIVE-01)
+## Stage B — Real local model selection (LIVE-01; implemented offline, live test pending)
+
+The [selector benchmark walkthrough](../docs/selector-benchmark.md) describes the frozen engineering cases, commands, output schema and actual fake-only verification; it does not authorize a human pilot.
 
 Engineering question: with a fixed local model and independently authored scenario labels, how reliably does the selector choose a relevant *permitted* coaching action, including whether to abstain or clarify? Does confirmed training context support appropriate selection under a structurally related novel public prompt? This is not task-answer accuracy or downstream human learning.
 

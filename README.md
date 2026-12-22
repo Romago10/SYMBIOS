@@ -6,6 +6,10 @@ What happens when a person corrects an AI's approach rather than simply correcti
 
 > Pre-alpha research software. The runnable demonstration uses scripted synthetic data and a deterministic fake selector. It establishes that the engineering pipeline works, not that adaptive assistance improves human learning. Real-model evaluation and human participation remain separate.
 
+## Try it yourself
+
+[Open the interactive coaching walkthrough](demo/README.md). Download the standalone HTML file or open it from a local checkout. Choose a quick exercise or a more challenging multi-constraint planning route, give feedback on a hint, confirm how you prefer to be helped, see the next requested hint reflect that choice, then try a new task on your own. No AI model, Python setup or account required. This is a prewritten educational demonstration, not human learning evidence.
+
 ## How it works
 
 ```mermaid

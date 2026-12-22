@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qsYUey8r42dlIFunMGEz2Xp6cKRYBfHx/RfVjDTNOOU=' 'sha256-/r0rxi+jnIu4GkHBjRxhJCQdPCNez6uIXr/YhHXmHXc='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>SYMBIOS / PRAXIS — Try reciprocal coaching</title>
+<style>
+:root{
+  color-scheme:light;
+  --paper:#f6f5ef;--surface:#fff;--ink:#1c302d;--muted:#50615a;
+  --line:#d9e0d8;--accent:#145b4d;--accent-dark:#10463c;
+  --tint:#e7f0e8;--warm:#f5eedc;--warm-ink:#604b22;
+  --error:#973b32;--shadow:0 12px 38px #22392b0b;
+  font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  font-size:16px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);line-height:1.55}
+button,input{font:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.55}
+button:focus-visible,input:focus-visible,a:focus-visible,summary:focus-visible,[tabindex="-1"]:focus-visible{
+  outline:3px solid #a05f20;outline-offset:4px
+}
+button,a{touch-action:manipulation}
+a{color:var(--accent-dark)}
+h1,h2,h3,p{margin:0 0 12px}
+h1{font-size:clamp(2rem,5vw,3.3rem);line-height:1.12;letter-spacing:-.045em;max-width:720px}
+h2{font-size:clamp(1.5rem,3vw,2rem);line-height:1.22;letter-spacing:-.025em}
+h3{font-size:1.02rem;line-height:1.35}
+p{max-width:76ch}
+.shell{max-width:1000px;margin:0 auto;padding:0 24px 44px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:26px 0 20px;border-bottom:1px solid var(--line)}
+.brand{font-size:1.08rem;letter-spacing:.025em;font-weight:800}
+.brand small{display:block;font-weight:500;letter-spacing:0;font-size:.84rem;color:var(--muted)}
+.text-button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:9px 14px;min-height:44px;font-weight:650}
+.primary{border:1px solid var(--accent);background:var(--accent);color:white;min-height:46px;padding:10px 18px;border-radius:9px;font-weight:700}
+.primary:not(:disabled):hover{background:var(--accent-dark)}
+.text-button:not(:disabled):hover{border-color:var(--accent)}
+.danger{color:var(--error)}
+.notice{margin:20px 0 22px;padding:12px 15px;border:1px solid #d9dec9;border-radius:9px;background:#f6f3e8;color:#50492f;font-size:.92rem}
+.notice strong{font-weight:750}
+.progress{display:flex;gap:5px;list-style:none;padding:0;margin:0 0 22px}
+.progress li{flex:1;min-width:0;border-top:3px solid #ccd4cb;padding:8px 6px 4px;color:var(--muted);font-size:.84rem;font-weight:600;overflow-wrap:break-word}
+.progress li[aria-current="step"]{border-color:var(--accent);color:var(--accent);font-weight:800}
+.progress li.complete{border-color:#7aa492;color:#365f50}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:clamp(18px,4vw,32px)}
+.intro-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,.85fr);gap:24px;align-items:start}
+.lead{font-size:1.12rem;color:var(--muted);max-width:62ch}
+.story{background:var(--tint);padding:20px;border-radius:12px}
+.story h2{font-size:1.15rem}
+.story ol{padding-left:22px;margin:10px 0}
+.story li{padding:7px 0}
+.story p:last-child{margin-bottom:0}
+.eyebrow{display:block;margin-bottom:8px;color:var(--accent);font-weight:750;font-size:.9rem}
+.muted{color:var(--muted)}
+.layout{display:grid;grid-template-columns:minmax(0,1.03fr) minmax(0,1fr);gap:26px;align-items:start}
+.panel{padding:16px;border-radius:11px;border:1px solid var(--line);background:#fbfcf9}
+.panel h3{margin-bottom:8px}
+.schedule{list-style:none;padding:0;margin:12px 0 0}
+.schedule li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.schedule .time{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.schedule .event-name{overflow-wrap:anywhere}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+legend{font-weight:750;font-size:1.01rem;margin-bottom:10px;padding:0}
+.choice{display:flex;align-items:flex-start;gap:10px;padding:14px;margin:0 0 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer;min-height:49px}
+.choice input{width:18px;height:18px;flex:0 0 18px;margin:4px 0 0;accent-color:var(--accent)}
+.choice:has(input:checked){border:2px solid var(--accent);padding:13px;background:var(--tint)}
+.choice strong{display:block}
+.choice small{display:block;color:var(--muted);font-size:.9rem;margin-top:4px}
+.choice:has(input:disabled){cursor:default}
+.row-actions{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin-top:17px}
+.hint-box{background:var(--tint);border-radius:10px;padding:14px 16px;margin-top:15px}
+.hint-box p:last-child,.note p:last-child,.feedback p:last-child{margin-bottom:0}
+.hint-box .comparison{border-top:1px solid #c5d6ca;margin-top:12px;padding-top:12px}
+.coaching-feedback{margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:#fbfcf9}
+.coaching-feedback summary{cursor:pointer;font-weight:700;color:var(--accent-dark);padding:3px 0}
+.coaching-feedback fieldset{margin-top:14px}
+.coaching-feedback .choice{padding:9px 10px;min-height:44px;margin-bottom:7px;font-size:.92rem}
+.coaching-feedback .choice:has(input:checked){padding:8px 9px}
+.coaching-feedback .proposal{margin-top:12px}
+.coaching-feedback .proposal:empty{display:none}
+.coaching-feedback .proposal p{margin-bottom:8px}
+.coaching-feedback .row-actions{margin-top:10px}
+.feedback-status{margin-top:12px;color:var(--accent-dark);font-size:.92rem;font-weight:600}
+.rule-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:0 0 20px;padding:13px 15px;background:#edf3ed;border:1px solid #d4e1d6;border-radius:10px}
+.rule-bar p{margin:0}
+.rule-bar strong{display:block}
+.feedback{border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-top:15px}
+.feedback.correct{background:var(--tint);border-color:#b6cdbe}
+.feedback.incorrect{background:var(--warm);border-color:#e0d1a6;color:var(--warm-ink)}
+.feedback.skipped{background:#f0f1ef}
+.note{border-left:3px solid var(--accent);padding:10px 13px;background:#f6f8f3;color:var(--muted);margin:12px 0}
+.results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0}
+.result{border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+.result:last-child{border-top:4px solid var(--accent);padding-top:13px}
+.status{font-size:1.25rem;font-weight:750;margin:8px 0}
+.result p{margin-bottom:7px}
+.route-note{font-size:.91rem;margin-top:13px}
+.rules{padding-left:19px;margin:8px 0 18px}
+.rules li{margin-bottom:6px}
+.plan-option{min-width:0;flex:1}
+.plan-option strong{margin-bottom:7px}
+.plan-row{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:.91rem;flex-wrap:wrap}
+.plan-time{font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+footer{border-top:1px solid var(--line);margin-top:24px;padding-top:16px;color:var(--muted);font-size:.88rem}
+[hidden]{display:none!important}
+@media(max-width:700px){.shell{padding:0 15px 30px}.top{padding:16px 0}.layout,.intro-grid,.results{grid-template-columns:1fr;gap:18px}.card{padding:18px}.progress{gap:4px}.progress li{font-size:.78rem;padding:7px 2px}.schedule li{flex-wrap:wrap}.choice{padding:12px}.choice:has(input:checked){padding:11px}}
+@media(max-width:350px){.progress{display:grid;grid-template-columns:1fr 1fr}.top{align-items:flex-start}.brand{font-size:.95rem}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="top">
+    <div class="brand">SYMBIOS / PRAXIS<small>Try a different kind of AI coaching</small></div>
+    <button type="button" class="text-button" id="restart" hidden>Start over</button>
+  </header>
+  <aside class="notice"><strong>Interactive concept demo.</strong> All coaching is prewritten, not generated by a real AI model. This page doesn't save or send your choices. It isn't a learning study.</aside>
+  <ol class="progress" id="progress" aria-label="Walkthrough progress" hidden>
+    <li data-step="practice">Try</li>
+    <li data-step="teach">Teach the coach</li>
+    <li data-step="adapt">Try with your coach</li>
+    <li data-step="solo">Try on your own</li>
+  </ol>
+  <main id="stage" class="card" aria-label="Coaching walkthrough">
+    <h1>Can AI help us become more independent?</h1>
+    <p>This walkthrough needs JavaScript enabled in your browser. It runs entirely on this page.</p>
+  </main>
+  <footer>SYMBIOS studies how people can shape the help AI provides. PRAXIS studies whether people can use what they learn on their own. This demonstration explains the idea; it does not use or change the research system.</footer>
+</div>
+<script id="walkthrough-engine">
+"use strict";
+const Walkthrough = (() => {
+  const TASKS = Object.freeze({
+    practice: {
+      title: "Make room for an appointment",
+      description: "You need exactly 30 uninterrupted minutes for an appointment between 9:00 AM and 11:00 AM.",
+      start:540, end:660, minutes:30,
+      bookings:[{start:540,end:570,label:"Morning coffee"},{start:600,end:630,label:"Phone call"}],
+      slots:[{start:555,end:585},{start:570,end:600},{start:615,end:645}]
+    },
+    adapt: {
+      title:"Make room for a delivery",
+      description:"A delivery needs exactly 30 uninterrupted minutes between 1:00 PM and 3:00 PM.",
+      start:780,end:900,minutes:30,
+      bookings:[{start:780,end:800,label:"Lunch"},{start:830,end:850,label:"Meeting"},{start:870,end:900,label:"Errand"}],
+      slots:[{start:790,end:820},{start:850,end:880},{start:800,end:830}]
+    },
+    solo: {
+      title:"Prepare a meeting room",
+      description:"You need exactly 25 uninterrupted minutes to prepare a room between 4:00 PM and 6:00 PM.",
+      start:960,end:1080,minutes:25,
+      bookings:[{start:960,end:985,label:"Clean-up"},{start:1020,end:1050,label:"Group meeting"},{start:1070,end:1080,label:"Closing check"}],
+      slots:[{start:985,end:1010},{start:1045,end:1070},{start:1050,end:1070}]
+    }
+  });
+  // Each challenge has two activities, a required order, a minimum break and
+  // existing commitments. All alternatives have the right individual durations;
+  // the wrong choices each fail a different scheduling constraint.
+  const CHALLENGE_TASKS = Object.freeze({
+    practice: {
+      kind:"plan", title:"Plan a volunteer morning",
+      description:"Choose a complete plan for two activities without interrupting the existing bookings.",
+      start:540,end:690,gap:10, activities:[{label:"Prepare supplies",minutes:20},{label:"Brief the team",minutes:30}],
+      bookings:[{start:570,end:590,label:"Room inspection"},{start:640,end:660,label:"Phone call"}],
+      plans:[
+        [{start:590,end:610},{start:540,end:570}], // wrong order
+        [{start:540,end:560},{start:590,end:620}], // fits
+        [{start:590,end:610},{start:610,end:640}], // no break
+        [{start:600,end:620},{start:630,end:660}]  // overlaps call
+      ]
+    },
+    adapt: {
+      kind:"plan", title:"Plan a community event",
+      description:"Find a plan that allows you to collect supplies and set up, with travel time in between.",
+      start:780,end:960,gap:15, activities:[{label:"Collect supplies",minutes:25},{label:"Set up the room",minutes:35}],
+      bookings:[{start:810,end:830,label:"Lunch"},{start:885,end:900,label:"Room inspection"}],
+      plans:[
+        [{start:900,end:925},{start:830,end:865}], // wrong order
+        [{start:900,end:925},{start:925,end:960}], // no break
+        [{start:780,end:805},{start:830,end:865}], // fits
+        [{start:830,end:855},{start:870,end:905}]  // overlaps inspection
+      ]
+    },
+    solo: {
+      kind:"plan", title:"Arrange an equipment repair",
+      description:"Choose a complete plan for checking the equipment and replacing a part without help.",
+      start:960,end:1080,gap:5, activities:[{label:"Inspect equipment",minutes:15},{label:"Replace a part",minutes:25}],
+      bookings:[{start:980,end:1005,label:"Safety meeting"},{start:1045,end:1055,label:"Delivery"}],
+      plans:[
+        [{start:960,end:975},{start:1005,end:1030}], // fits
+        [{start:1005,end:1020},{start:1020,end:1045}], // no break
+        [{start:1055,end:1070},{start:1005,end:1030}], // wrong order
+        [{start:960,end:975},{start:980,end:1005}]  // overlaps meeting
+      ]
+    }
+  });
+  // These are illustrative coaching preferences, not clinical or validated taxonomy labels.
+  const RULES = Object.freeze({
+    step:{label:"Give me one next step", description:"Offer a small action, then let me work."},
+    principle:{label:"Explain the underlying idea",description:"Help me understand why something works."},
+    selfCheck:{label:"Help me check my own work",description:"Give me a checklist instead of choosing for me."}
+  });
+  // Feedback has an explicit, prewritten mapping to a proposed preference. Approval is a separate action.
+  const FEEDBACK = Object.freeze({
+    helpful:{label:"That helped. Keep this approach.",rule:null},
+    step:{label:"Give me just one clear next step.",rule:"step"},
+    why:{label:"I'd like to understand why this works.",rule:"principle"},
+    check:{label:"Help me check my own work instead.",rule:"selfCheck"},
+    tooMuch:{label:"That was too much information at once.",rule:"step"}
+  });
+  const STANDARD = "Look at the schedule and compare each possible time with the existing bookings.";
+  const hasOwn = (obj,key) => typeof key === "string" && Object.prototype.hasOwnProperty.call(obj,key);
+  function newState() {
+    const taskState=()=>({outcome:null,choice:null,visibleHint:null,shownHints:[],feedbackChoice:null,feedbackNotice:null});
+    return {stage:"intro", difficulty:"quick", draft:null, confirmed:null, tasks:{
+      practice:taskState(),adapt:taskState(),solo:taskState()
+    }};
+  }
+  function formatTime(minutes) {
+    const hour = Math.floor(minutes/60)%24;
+    return (hour%12||12)+":"+String(minutes%60).padStart(2,"0")+" "+(hour<12?"AM":"PM");
+  }
+  function formatSlot(slot) {return formatTime(slot.start)+" – "+formatTime(slot.end);}
+  function taskFor(state, stage=state.stage) {
+    const catalog=state.difficulty==="challenge"?CHALLENGE_TASKS:TASKS;
+    if(!hasOwn(catalog,stage)) throw Error("No task at this step");
+    return catalog[stage];
+  }
+  function choicesFor(task) {return task.kind==="plan"?task.plans:task.slots;}
+  function checkPlan(task, plan) {
+    for(let i=0;i<task.activities.length;i++){
+      const activity=task.activities[i], slot=plan[i];
+      if(slot.start<task.start||slot.end>task.end)
+        return {correct:false,reason:activity.label+" is outside the available window."};
+      if(slot.end-slot.start!==activity.minutes)
+        return {correct:false,reason:activity.label+" needs exactly "+activity.minutes+" minutes."};
+      const conflict=task.bookings.find(b=>slot.start<b.end && b.start<slot.end);
+      if(conflict) return {correct:false,reason:activity.label+" overlaps with "+conflict.label.toLowerCase()+"."};
+    }
+    if(plan[1].start<plan[0].end)
+      return {correct:false,reason:task.activities[0].label+" must finish before "+task.activities[1].label.toLowerCase()+" begins."};
+    if(plan[1].start-plan[0].end<task.gap)
+      return {correct:false,reason:"The activities need at least "+task.gap+" minutes between them."};
+    return {correct:true,reason:"Both activities fit the available time, avoid all bookings, follow the required order and leave the required break."};
+  }
+  function checkSlot(task, index) {
+    const choices=choicesFor(task);
+    if (!Number.isInteger(index) || index<0 || index>=choices.length) throw Error("Invalid choice");
+    if(task.kind==="plan") return checkPlan(task,choices[index]);
+    const slot=choices[index];
+    if (slot.start<task.start||slot.end>task.end)
+      return {correct:false, reason:"That time is outside the available window."};
+    if (slot.end-slot.start!==task.minutes)
+      return {correct:false,reason:"That slot is "+(slot.end-slot.start)+" minutes, but the task needs exactly "+task.minutes+"."};
+    const conflict=task.bookings.find(b=>slot.start<b.end && b.start<slot.end);
+    if (conflict) return {correct:false,reason:"That time overlaps with "+conflict.label.toLowerCase()+"."};
+    return {correct:true,reason:"That time has the required duration, fits within the window and doesn't overlap with any booking."};
+  }
+  function hintText(code, task) {
+    if(task.kind==="plan"){
+      if(code==="standard") return "Review each proposed plan against the scheduling requirements and existing bookings.";
+      if(code==="step") return "As a first step, set aside any plan that schedules the second activity before the first finishes.";
+      if(code==="principle") return "A plan is valid only when every requirement is satisfied at once. Individual time slots can fit while a complete plan fails because the activities are in the wrong order, overlap a booking, or leave too little time between them.";
+      if(code==="selfCheck") return "For your chosen plan, check each activity's duration and time window, then compare both with the existing bookings. Finally, check the required order and whether there are at least "+task.gap+" minutes between the activities.";
+      throw Error("Invalid coaching code");
+    }
+    if (code==="standard") return STANDARD;
+    if (code==="step") return "Start by looking for an open gap of at least "+task.minutes+" minutes within the planning window.";
+    if (code==="principle") return "A time slot fits when it stays inside the allowed window and doesn't overlap any booking. Two bookings can touch at their start and end times without overlapping.";
+    if (code==="selfCheck") return "Check your chosen slot: is it exactly "+task.minutes+" minutes? Does it fit inside the allowed window? Does any part overlap an existing booking?";
+    throw Error("Invalid coaching code");
+  }
+  function changeTask(state, updated) {
+    return {...state,tasks:{...state.tasks,[state.stage]:updated}};
+  }
+  function transition(state, action) {
+    // Everything lives in page memory. No persistence, telemetry, identifiers or network.
+    if (action.type==="reset") return newState();
+    const stage=state.stage;
+    if (stage==="intro" && action.type==="start") {
+      const difficulty=action.difficulty===undefined?"quick":action.difficulty;
+      if(difficulty!=="quick"&&difficulty!=="challenge") throw Error("Unknown difficulty");
+      return {...state,stage:"practice",difficulty};
+    }
+    if (stage==="teach") {
+      if(action.type==="draft" && hasOwn(RULES,action.key)) return {...state,draft:action.key};
+      if(action.type==="confirm" && hasOwn(RULES,state.draft)) return {...state,stage:"adapt",confirmed:state.draft,draft:null};
+      if(action.type==="skipTeaching") return {...state,stage:"adapt",confirmed:null,draft:null};
+      throw Error("Confirm a supported preference or skip");
+    }
+    if (hasOwn(TASKS,stage)) {
+      const item=state.tasks[stage];
+      if(action.type==="next" && item.outcome!==null)
+        return {...state,stage:{practice:state.confirmed===null?"teach":"adapt",adapt:"solo",solo:"done"}[stage]};
+      if(item.outcome!==null) throw Error("Task is already complete");
+      if(action.type==="requestHint" && stage!=="solo") {
+        const code=stage==="adapt" && hasOwn(RULES,state.confirmed) ? state.confirmed : "standard";
+        return changeTask(state,{...item,visibleHint:code,shownHints:[...new Set([...item.shownHints,code])],feedbackChoice:null,feedbackNotice:null});
+      }
+      if(stage!=="solo" && item.visibleHint!==null){
+        if(action.type==="selectFeedback" && hasOwn(FEEDBACK,action.key))
+          return changeTask(state,{...item,feedbackChoice:action.key,feedbackNotice:null});
+        if(action.type==="dismissFeedback" && hasOwn(FEEDBACK,item.feedbackChoice))
+          return changeTask(state,{...item,feedbackChoice:null,feedbackNotice:"Suggestion dismissed. No preference changed."});
+        if(action.type==="confirmFeedback" && hasOwn(FEEDBACK,item.feedbackChoice)){
+          const rule=FEEDBACK[item.feedbackChoice].rule;
+          // Positive feedback, by itself, authorizes no new rule.
+          if(rule===null) return changeTask(state,{...item,feedbackChoice:null,feedbackNotice:"No coaching preference changed."});
+          const notice=stage==="practice" ? "Preference confirmed for your next coached task. This practice hint is unchanged." : "Coaching preference confirmed. Request another hint to see the confirmed approach.";
+          return {...changeTask(state,{...item,visibleHint:stage==="practice"?item.visibleHint:null,feedbackChoice:null,feedbackNotice:notice}),confirmed:rule};
+        }
+      }
+      if(action.type==="revoke" && stage!=="solo" && hasOwn(RULES,state.confirmed)) {
+        return {...changeTask(state,{...item,visibleHint:stage==="practice"?item.visibleHint:null,feedbackChoice:null,feedbackNotice:"Preference removed. Future hints use standard coaching."}),confirmed:null};
+      }
+      if(action.type==="submit") {
+        const score=checkSlot(taskFor(state),action.index);
+        return changeTask(state,{...item,choice:action.index,outcome:score.correct?"correct":"incorrect",feedbackChoice:null,feedbackNotice:null});
+      }
+      if(action.type==="skipTask") return changeTask(state,{...item,outcome:"skipped",choice:null,feedbackChoice:null,feedbackNotice:null});
+    }
+    throw Error("Action is not available at this step");
+  }
+  return Object.freeze({TASKS,CHALLENGE_TASKS,RULES,FEEDBACK,STANDARD,newState,formatTime,formatSlot,taskFor,choicesFor,checkSlot,hintText,transition});
+})();
+</script>
+<script id="walkthrough-interface">
+"use strict";
+(() => {
+  const W=Walkthrough;
+  let state=W.newState();
+  let selectedSlot=null;
+  const stageRoot=document.getElementById("stage");
+  const restart=document.getElementById("restart");
+  const progress=document.getElementById("progress");
+
+  function el(tag, text, cls) {
+    const node=document.createElement(tag);
+    if(text!==null && text!==undefined) node.textContent=text;
+    if(cls) node.className=cls;
+    return node;
+  }
+  function append(parent,...nodes) {parent.append(...nodes);return parent;}
+  function btn(text, callback, cls="text-button") {
+    const button=el("button",text,cls);button.type="button";button.addEventListener("click",callback);return button;
+  }
+  function focus(node) {node.tabIndex=-1;node.focus();}
+  function dispatch(action, focusMode="heading") {
+    const previous=state.stage;
+    state=W.transition(state,action);
+    if(previous!==state.stage || action.type==="reset") selectedSlot=null;
+    render(focusMode);
+  }
+  function heading(eyebrow,title,description) {
+    const top=el("div");
+    if(eyebrow) top.append(el("span",eyebrow,"eyebrow"));
+    const h=el("h2",title);h.id="step-heading";top.append(h);
+    if(description) top.append(el("p",description,"muted"));
+    return top;
+  }
+  function intro() {
+    const grid=el("div",null,"intro-grid");
+    const left=el("div");
+    const title=el("h1","Can AI help us become more independent?");
+    title.id="step-heading";
+    const go=btn("Quick walkthrough",()=>dispatch({type:"start",difficulty:"quick"}),"primary");
+    const challenge=btn("Try a challenge",()=>dispatch({type:"start",difficulty:"challenge"}));
+    const routes=append(el("div",null,"row-actions"),go,challenge);
+    append(left,title,el("p","Most AI tools are designed to give us answers. What if we could teach them how to help, so we eventually need less help?", "lead"),
+      el("p","Make scheduling decisions, teach the coach how you prefer to learn, then try on your own."),routes,
+      el("p","The quick route uses one appointment at a time. The challenge route asks you to plan two activities with strict timing, order and break requirements.","route-note muted"));
+    const story=el("aside",null,"story");
+    const list=el("ol");
+    for(const text of ["Try a task with the usual coaching.","Give feedback on a hint, or choose how you want the coach to help.","See it use your confirmed preference.","Try a new task without any coaching."]) list.append(el("li",text));
+    append(story,el("h2","What you'll experience"),list,el("p","No sign-up, technical knowledge or AI installation needed.","muted"));
+    return append(grid,left,story);
+  }
+  function preferences() {
+    const block=el("div");
+    block.append(heading("Teach the coach","How would you like to be helped?","Select a preference, then explicitly confirm it. The coach may only use that guidance once you confirm."));
+    const example=el("div",null,"note");
+    append(example,el("h3","The usual coach"),el("p",W.hintText("standard",W.taskFor(state,"practice"))));
+    block.append(example);
+    const field=el("fieldset");
+    const legend=el("legend","Choose a coaching preference");
+    field.append(legend);
+    const confirm=btn("Confirm my coaching preference",()=>dispatch({type:"confirm"}),"primary");
+    confirm.disabled=state.draft===null;
+    for(const [key,rule] of Object.entries(W.RULES)){
+      const label=el("label",null,"choice");
+      const input=el("input");input.type="radio";input.name="preference";input.value=key;input.checked=state.draft===key;
+      input.addEventListener("change",()=>{
+        state=W.transition(state,{type:"draft",key});
+        confirm.disabled=false;
+      });
+      const body=el("span");
+      append(body,el("strong",rule.label),el("small",rule.description));
+      field.append(append(label,input,body));
+    }
+    const actions=el("div",null,"row-actions");
+    append(actions,confirm,btn("Keep standard coaching",()=>dispatch({type:"skipTeaching"})));
+    return append(block,field,actions);
+  }
+  function bookedPanel(task) {
+    const panel=el("section",null,"panel");
+    append(panel,el("h3","Available planning window"),el("p",W.formatTime(task.start)+" – "+W.formatTime(task.end),"time"));
+    if(task.kind==="plan"){
+      const rules=el("ul",null,"rules");
+      for(const activity of task.activities) rules.append(el("li",activity.label+" — exactly "+activity.minutes+" minutes"));
+      rules.append(el("li",task.activities[0].label+" must finish before "+task.activities[1].label.toLowerCase()+" begins."));
+      rules.append(el("li","Leave at least "+task.gap+" minutes between the activities."));
+      append(panel,el("h3","Requirements"),rules);
+    } else panel.append(el("p","Exactly "+task.minutes+" minutes needed.","muted"));
+    panel.append(el("h3","Already booked"));
+    const list=el("ul",null,"schedule");
+    for(const booking of task.bookings){
+      const li=el("li");append(li,el("span",booking.label,"event-name"),el("span",W.formatSlot(booking),"time"));list.append(li);
+    }
+    append(panel,list,el("p","Do not overlap any existing booking. A slot can start exactly when a booking ends.","muted"));
+    return panel;
+  }
+  function coachingFeedback(id,item) {
+    const details=el("details",null,"coaching-feedback");
+    details.open=item.feedbackChoice!==null;
+    details.append(el("summary","Was that helpful? Give the coach feedback"));
+    const field=el("fieldset");
+    field.append(el("legend","What would you prefer?"));
+    const proposal=el("div",null,"proposal");
+    const explanation=el("p");explanation.setAttribute("role","status");
+    const actions=el("div",null,"row-actions");
+    function updateProposal(){
+      const key=state.tasks[id].feedbackChoice;
+      if(key===null){proposal.replaceChildren();return;}
+      const rule=W.FEEDBACK[key].rule;
+      explanation.textContent=rule===null?"Keep the existing preference (if any). No new coaching rule will be added.":"Suggested coaching rule: "+W.RULES[rule].label+". This will apply only if you confirm it.";
+      actions.replaceChildren(
+        btn(rule===null?"Keep current approach":id==="practice"?"Confirm for next task":"Confirm coaching change",()=>dispatch({type:"confirmFeedback"},"coachFeedback"),"primary"),
+        btn("Cancel suggestion",()=>dispatch({type:"dismissFeedback"},"coachFeedback")));
+      proposal.replaceChildren(explanation,actions);
+    }
+    for(const [key,feedback] of Object.entries(W.FEEDBACK)){
+      const input=el("input");input.type="radio";input.name="coach-feedback";input.value=key;input.checked=item.feedbackChoice===key;
+      input.addEventListener("change",()=>{
+        state=W.transition(state,{type:"selectFeedback",key});
+        const notice=document.getElementById("feedback-status");
+        if(notice) notice.hidden=true;
+        updateProposal();
+      });
+      field.append(append(el("label",null,"choice"),input,el("span",feedback.label)));
+    }
+    updateProposal();
+    return append(details,field,proposal);
+  }
+  function taskView() {
+    const id=state.stage, task=W.taskFor(state), item=state.tasks[id], block=el("div");
+    const tag={practice:"Try · standard coaching",adapt:"Try with your coach",solo:"Try on your own · no hints"}[id];
+    block.append(heading(tag,task.title,task.description));
+    if(id==="adapt"||(id==="practice"&&state.confirmed!==null)){
+      const rule=el("div",null,"rule-bar");
+      const status=el("div");
+      if(state.confirmed!==null) {
+        append(status,el("p",id==="practice"?"Confirmed for your next coached task":"Confirmed coaching preference","muted"),el("strong",W.RULES[state.confirmed].label));
+        rule.append(status);
+        if(item.outcome===null) rule.append(btn("Remove preference",()=>dispatch({type:"revoke"},"coachFeedback"),"text-button danger"));
+      } else {
+        append(status,el("strong","Standard coaching"),el("p","No coaching preference is confirmed.","muted"));
+        rule.append(status);
+      }
+      rule.id="coach-status";block.append(rule);
+    }
+    if(id==="solo"){
+      const note=el("div",null,"note");note.append(el("p","For this final exercise, there is no coach and no hint button. Choose an answer yourself, or skip if you prefer."));block.append(note);
+    }else{
+      block.append(el("p",id==="adapt"?"Request a hint. You can keep or revise your coaching preference.":"Try choosing a time yourself, or request a standard hint.","muted"));
+    }
+    const layout=el("div",null,"layout");
+    layout.append(bookedPanel(task));
+    const right=el("div");
+    const field=el("fieldset");
+    field.append(el("legend",task.kind==="plan"?"Which complete plan fits?":"Which time fits?"));
+    const check=btn("Check my answer",()=>dispatch({type:"submit",index:selectedSlot},"feedback"),"primary");
+    check.disabled=selectedSlot===null;
+    const choices=W.choicesFor(task);
+    for(let i=0;i<choices.length;i++){
+      const radio=el("input");radio.type="radio";radio.name="slot";radio.value=String(i);
+      radio.checked=(item.outcome!==null?item.choice:selectedSlot)===i;
+      radio.disabled=item.outcome!==null;
+      radio.addEventListener("change",()=>{selectedSlot=i;check.disabled=false;});
+      const label=el("label",null,"choice");
+      if(task.kind==="plan"){
+        const plan=el("span",null,"plan-option");
+        plan.append(el("strong","Plan "+String.fromCharCode(65+i)));
+        for(let j=0;j<task.activities.length;j++){
+          const row=el("span",null,"plan-row");
+          append(row,el("span",task.activities[j].label),el("span",W.formatSlot(choices[i][j]),"plan-time"));
+          plan.append(row);
+        }
+        field.append(append(label,radio,plan));
+      }else field.append(append(label,radio,el("span",W.formatSlot(choices[i]))));
+    }
+    right.append(field);
+    if(item.outcome===null){
+      const actions=el("div",null,"row-actions");
+      actions.append(check);
+      if(id!=="solo") actions.append(btn(item.visibleHint?"Show hint again":"Show a hint",()=>dispatch({type:"requestHint"},"hint")));
+      actions.append(btn("Skip this task",()=>dispatch({type:"skipTask"},"feedback")));
+      right.append(actions);
+    }
+    if(item.visibleHint!==null){
+      const hint=el("aside",null,"hint-box");
+      hint.id="hint";hint.setAttribute("aria-label","Coaching hint");
+      append(hint,el("h3",item.visibleHint==="standard"?"Standard coaching hint":"Your confirmed coaching preference in action"),el("p",W.hintText(item.visibleHint,task)));
+      if(id==="adapt"&&item.visibleHint!=="standard"){
+        hint.append(el("p","Why this hint was chosen: you confirmed “"+W.RULES[item.visibleHint].label+"”.","muted"));
+        const comparison=el("div",null,"comparison");
+        append(comparison,el("h3","What the standard coach would say"),el("p",W.hintText("standard",task)));
+        hint.append(comparison);
+      }
+      right.append(hint);
+      if(item.outcome===null && id!=="solo") right.append(coachingFeedback(id,item));
+    }
+    if(item.feedbackNotice!==null){
+      const notice=el("p",item.feedbackNotice,"feedback-status");notice.id="feedback-status";notice.setAttribute("role","status");right.append(notice);
+    }
+    if(item.outcome!==null){
+      const feedback=el("div",null,"feedback "+item.outcome);feedback.id="answer-feedback";feedback.setAttribute("role","status");
+      if(item.outcome==="skipped") append(feedback,el("h3","Skipped"),el("p","No answer was scored."));
+      else {
+        const score=W.checkSlot(task,item.choice);
+        append(feedback,el("h3",score.correct?"That fits.":"That time doesn't fit."),el("p",score.reason));
+      }
+      const nextLabel={practice:state.confirmed===null?"Teach the coach":"Try with my coach",adapt:"Try a new task on my own",solo:"See my walkthrough"}[id];
+      right.append(feedback,append(el("div",null,"row-actions"),btn(nextLabel,()=>dispatch({type:"next"}),"primary")));
+    }
+    layout.append(right);return append(block,layout);
+  }
+  function done() {
+    const block=el("div");
+    block.append(heading(state.difficulty==="challenge"?"Challenge complete":"Walkthrough complete","You just explored reciprocal coaching.","Here is what happened in this demonstration, without treating the three tasks as a scientific comparison."));
+    const results=el("div",null,"results");
+    for(const [id,label] of [["practice","Standard coaching"],["adapt","Coaching after your choice"],["solo","Independent task"]]){
+      const item=state.tasks[id], box=el("section",null,"result");
+      const status={correct:"Correct",incorrect:"Not correct",skipped:"Skipped — no score"}[item.outcome]||"Not completed";
+      let support="No hint requested.";
+      if(id==="solo") support="No coaching available.";
+      else if(item.shownHints.length) support=item.shownHints.some(code=>code!=="standard")?"Confirmed-preference hint shown"+(item.shownHints.includes("standard")?" and standard hint shown.":"."):"Standard hint shown.";
+      append(box,el("h3",label),el("p",status,"status"),el("p",support,"muted"));
+      results.append(box);
+    }
+    const explanation=el("div",null,"note");
+    append(explanation,el("h3","Why the last task matters"),el("p","Getting a correct answer while receiving help is different from doing a new task independently. That's the distinction PRAXIS is designed to study."));
+    const caveat=el("p","These were different example tasks in a fixed sequence. The result does not show that one coaching approach works better or that you learned a skill. The demo uses prewritten coaching and separate, deterministic answer checking. Nothing was saved or sent.","muted");
+    const actions=el("div",null,"row-actions");
+    actions.append(btn("Try a different coaching preference",()=>dispatch({type:"reset"}),"primary"));
+    return append(block,results,explanation,caveat,actions);
+  }
+  function render(focusMode) {
+    restart.hidden=state.stage==="intro";
+    progress.hidden=state.stage==="intro";
+    const sequence=["practice","teach","adapt","solo"];
+    const position=state.stage==="done"?sequence.length:sequence.indexOf(state.stage);
+    for(const item of progress.children){
+      const index=sequence.indexOf(item.dataset.step);
+      item.classList.toggle("complete",index<position);
+      if(index===position) item.setAttribute("aria-current","step");
+      else item.removeAttribute("aria-current");
+    }
+    const content=state.stage==="intro"?intro():state.stage==="teach"?preferences():state.stage==="done"?done():taskView();
+    stageRoot.replaceChildren(content);
+    const targets={heading:"step-heading",hint:"hint",feedback:"answer-feedback",notice:"coach-status",coachFeedback:"feedback-status"};
+    const target=targets[focusMode] && document.getElementById(targets[focusMode]);
+    if(target) focus(target);
+  }
+  restart.addEventListener("click",()=>dispatch({type:"reset"}));
+  render(null);
+})();
+</script>
+</body>
+</html>

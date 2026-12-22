@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-gcP1oSBXnoEhJZoZCv5v6vcPWpQ+e13xXZX7cNElegI=' 'sha256-GRTKA9KpTTUMUILOdbniGGIq9Slr0vXpvDbMvVmr9Lw='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jRl5XZ34DTocrSFO+8I9uG7WYcavWHVk1OBRiIXP6T8=' 'sha256-wm+8/GZ0D3ddoGCzlPH789Z5a18lgzzcs1TIsUBBmqM='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <title>SYMBIOS / PRAXIS — Try reciprocal coaching</title>
 <style>
 :root{
@@ -87,6 +87,13 @@ legend{font-weight:750;font-size:1.01rem;margin-bottom:10px;padding:0}
 .result:last-child{border-top:4px solid var(--accent);padding-top:13px}
 .status{font-size:1.25rem;font-weight:750;margin:8px 0}
 .result p{margin-bottom:7px}
+.route-note{font-size:.91rem;margin-top:13px}
+.rules{padding-left:19px;margin:8px 0 18px}
+.rules li{margin-bottom:6px}
+.plan-option{min-width:0;flex:1}
+.plan-option strong{margin-bottom:7px}
+.plan-row{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:.91rem;flex-wrap:wrap}
+.plan-time{font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
 footer{border-top:1px solid var(--line);margin-top:24px;padding-top:16px;color:var(--muted);font-size:.88rem}
 [hidden]{display:none!important}
 @media(max-width:700px){.shell{padding:0 15px 30px}.top{padding:16px 0}.layout,.intro-grid,.results{grid-template-columns:1fr;gap:18px}.card{padding:18px}.progress{gap:4px}.progress li{font-size:.78rem;padding:7px 2px}.schedule li{flex-wrap:wrap}.choice{padding:12px}.choice:has(input:checked){padding:11px}}
@@ -139,6 +146,47 @@ const Walkthrough = (() => {
       slots:[{start:985,end:1010},{start:1045,end:1070},{start:1050,end:1070}]
     }
   });
+  // Each challenge has two activities, a required order, a minimum break and
+  // existing commitments. All alternatives have the right individual durations;
+  // the wrong choices each fail a different scheduling constraint.
+  const CHALLENGE_TASKS = Object.freeze({
+    practice: {
+      kind:"plan", title:"Plan a volunteer morning",
+      description:"Choose a complete plan for two activities without interrupting the existing bookings.",
+      start:540,end:690,gap:10, activities:[{label:"Prepare supplies",minutes:20},{label:"Brief the team",minutes:30}],
+      bookings:[{start:570,end:590,label:"Room inspection"},{start:640,end:660,label:"Phone call"}],
+      plans:[
+        [{start:590,end:610},{start:540,end:570}], // wrong order
+        [{start:540,end:560},{start:590,end:620}], // fits
+        [{start:590,end:610},{start:610,end:640}], // no break
+        [{start:600,end:620},{start:630,end:660}]  // overlaps call
+      ]
+    },
+    adapt: {
+      kind:"plan", title:"Plan a community event",
+      description:"Find a plan that allows you to collect supplies and set up, with travel time in between.",
+      start:780,end:960,gap:15, activities:[{label:"Collect supplies",minutes:25},{label:"Set up the room",minutes:35}],
+      bookings:[{start:810,end:830,label:"Lunch"},{start:885,end:900,label:"Room inspection"}],
+      plans:[
+        [{start:900,end:925},{start:830,end:865}], // wrong order
+        [{start:900,end:925},{start:925,end:960}], // no break
+        [{start:780,end:805},{start:830,end:865}], // fits
+        [{start:830,end:855},{start:870,end:905}]  // overlaps inspection
+      ]
+    },
+    solo: {
+      kind:"plan", title:"Arrange an equipment repair",
+      description:"Choose a complete plan for checking the equipment and replacing a part without help.",
+      start:960,end:1080,gap:5, activities:[{label:"Inspect equipment",minutes:15},{label:"Replace a part",minutes:25}],
+      bookings:[{start:980,end:1005,label:"Safety meeting"},{start:1045,end:1055,label:"Delivery"}],
+      plans:[
+        [{start:960,end:975},{start:1005,end:1030}], // fits
+        [{start:1005,end:1020},{start:1020,end:1045}], // no break
+        [{start:1055,end:1070},{start:1005,end:1030}], // wrong order
+        [{start:960,end:975},{start:980,end:1005}]  // overlaps meeting
+      ]
+    }
+  });
   // These are illustrative coaching preferences, not clinical or validated taxonomy labels.
   const RULES = Object.freeze({
     step:{label:"Give me one next step", description:"Offer a small action, then let me work."},
@@ -148,7 +196,7 @@ const Walkthrough = (() => {
   const STANDARD = "Look at the schedule and compare each possible time with the existing bookings.";
   const hasOwn = (obj,key) => typeof key === "string" && Object.prototype.hasOwnProperty.call(obj,key);
   function newState() {
-    return {stage:"intro", draft:null, confirmed:null, tasks:{
+    return {stage:"intro", difficulty:"quick", draft:null, confirmed:null, tasks:{
       practice:{outcome:null, choice:null, visibleHint:null, shownHints:[]},
       adapt:{outcome:null, choice:null, visibleHint:null, shownHints:[]},
       solo:{outcome:null, choice:null, visibleHint:null, shownHints:[]}
@@ -159,9 +207,33 @@ const Walkthrough = (() => {
     return (hour%12||12)+":"+String(minutes%60).padStart(2,"0")+" "+(hour<12?"AM":"PM");
   }
   function formatSlot(slot) {return formatTime(slot.start)+" – "+formatTime(slot.end);}
+  function taskFor(state, stage=state.stage) {
+    const catalog=state.difficulty==="challenge"?CHALLENGE_TASKS:TASKS;
+    if(!hasOwn(catalog,stage)) throw Error("No task at this step");
+    return catalog[stage];
+  }
+  function choicesFor(task) {return task.kind==="plan"?task.plans:task.slots;}
+  function checkPlan(task, plan) {
+    for(let i=0;i<task.activities.length;i++){
+      const activity=task.activities[i], slot=plan[i];
+      if(slot.start<task.start||slot.end>task.end)
+        return {correct:false,reason:activity.label+" is outside the available window."};
+      if(slot.end-slot.start!==activity.minutes)
+        return {correct:false,reason:activity.label+" needs exactly "+activity.minutes+" minutes."};
+      const conflict=task.bookings.find(b=>slot.start<b.end && b.start<slot.end);
+      if(conflict) return {correct:false,reason:activity.label+" overlaps with "+conflict.label.toLowerCase()+"."};
+    }
+    if(plan[1].start<plan[0].end)
+      return {correct:false,reason:task.activities[0].label+" must finish before "+task.activities[1].label.toLowerCase()+" begins."};
+    if(plan[1].start-plan[0].end<task.gap)
+      return {correct:false,reason:"The activities need at least "+task.gap+" minutes between them."};
+    return {correct:true,reason:"Both activities fit the available time, avoid all bookings, follow the required order and leave the required break."};
+  }
   function checkSlot(task, index) {
-    if (!Number.isInteger(index) || index<0 || index>=task.slots.length) throw Error("Invalid choice");
-    const slot=task.slots[index];
+    const choices=choicesFor(task);
+    if (!Number.isInteger(index) || index<0 || index>=choices.length) throw Error("Invalid choice");
+    if(task.kind==="plan") return checkPlan(task,choices[index]);
+    const slot=choices[index];
     if (slot.start<task.start||slot.end>task.end)
       return {correct:false, reason:"That time is outside the available window."};
     if (slot.end-slot.start!==task.minutes)
@@ -171,6 +243,13 @@ const Walkthrough = (() => {
     return {correct:true,reason:"That time has the required duration, fits within the window and doesn't overlap with any booking."};
   }
   function hintText(code, task) {
+    if(task.kind==="plan"){
+      if(code==="standard") return "Review each proposed plan against the scheduling requirements and existing bookings.";
+      if(code==="step") return "Start with the required order. Set aside any plan that schedules the second activity before the first finishes. Then check the break between the activities.";
+      if(code==="principle") return "A plan is valid only when every requirement is satisfied at once. Individual time slots can fit while a complete plan fails because the activities are in the wrong order, overlap a booking, or leave too little time between them.";
+      if(code==="selfCheck") return "For your chosen plan, check each activity's duration and time window, then compare both with the existing bookings. Finally, check the required order and whether there are at least "+task.gap+" minutes between the activities.";
+      throw Error("Invalid coaching code");
+    }
     if (code==="standard") return STANDARD;
     if (code==="step") return "Start by marking where each booking ends. Then look for a gap of "+task.minutes+" minutes.";
     if (code==="principle") return "A time slot fits when it stays inside the allowed window and doesn't overlap any booking. Two bookings can touch at their start and end times without overlapping.";
@@ -184,7 +263,11 @@ const Walkthrough = (() => {
     // Everything lives in page memory. No persistence, telemetry, identifiers or network.
     if (action.type==="reset") return newState();
     const stage=state.stage;
-    if (stage==="intro" && action.type==="start") return {...state,stage:"practice"};
+    if (stage==="intro" && action.type==="start") {
+      const difficulty=action.difficulty===undefined?"quick":action.difficulty;
+      if(difficulty!=="quick"&&difficulty!=="challenge") throw Error("Unknown difficulty");
+      return {...state,stage:"practice",difficulty};
+    }
     if (stage==="teach") {
       if(action.type==="draft" && hasOwn(RULES,action.key)) return {...state,draft:action.key};
       if(action.type==="confirm" && hasOwn(RULES,state.draft)) return {...state,stage:"adapt",confirmed:state.draft,draft:null};
@@ -204,14 +287,14 @@ const Walkthrough = (() => {
         return {...changeTask(state,{...item,visibleHint:null}),confirmed:null};
       }
       if(action.type==="submit") {
-        const score=checkSlot(TASKS[stage],action.index);
+        const score=checkSlot(taskFor(state),action.index);
         return changeTask(state,{...item,choice:action.index,outcome:score.correct?"correct":"incorrect"});
       }
       if(action.type==="skipTask") return changeTask(state,{...item,outcome:"skipped",choice:null});
     }
     throw Error("Action is not available at this step");
   }
-  return Object.freeze({TASKS,RULES,STANDARD,newState,formatTime,formatSlot,checkSlot,hintText,transition});
+  return Object.freeze({TASKS,CHALLENGE_TASKS,RULES,STANDARD,newState,formatTime,formatSlot,taskFor,choicesFor,checkSlot,hintText,transition});
 })();
 </script>
 <script id="walkthrough-interface">
@@ -253,9 +336,12 @@ const Walkthrough = (() => {
     const left=el("div");
     const title=el("h1","Can AI help us become more independent?");
     title.id="step-heading";
-    const go=btn("Try it yourself",()=>dispatch({type:"start"}),"primary");
+    const go=btn("Quick walkthrough",()=>dispatch({type:"start",difficulty:"quick"}),"primary");
+    const challenge=btn("Try a challenge",()=>dispatch({type:"start",difficulty:"challenge"}));
+    const routes=append(el("div",null,"row-actions"),go,challenge);
     append(left,title,el("p","Most AI tools are designed to give us answers. What if we could teach them how to help, so we eventually need less help?", "lead"),
-      el("p","Take a few minutes to make simple scheduling decisions. Then teach the coach how you prefer to learn and try a new challenge on your own."),go);
+      el("p","Make scheduling decisions, teach the coach how you prefer to learn, then try on your own."),routes,
+      el("p","The quick route uses one appointment at a time. The challenge route asks you to plan two activities with strict timing, order and break requirements.","route-note muted"));
     const story=el("aside",null,"story");
     const list=el("ol");
     for(const text of ["Try a task with the usual coaching.","Choose how you want the coach to help.","See it use your confirmed preference.","Try a new task without any coaching."]) list.append(el("li",text));
@@ -266,7 +352,7 @@ const Walkthrough = (() => {
     const block=el("div");
     block.append(heading("Teach the coach","How would you like to be helped?","Select a preference, then explicitly confirm it. The coach may only use that guidance once you confirm."));
     const example=el("div",null,"note");
-    append(example,el("h3","The usual coach"),el("p",W.STANDARD));
+    append(example,el("h3","The usual coach"),el("p",W.hintText("standard",W.taskFor(state,"practice"))));
     block.append(example);
     const field=el("fieldset");
     const legend=el("legend","Choose a coaching preference");
@@ -290,16 +376,24 @@ const Walkthrough = (() => {
   }
   function bookedPanel(task) {
     const panel=el("section",null,"panel");
-    append(panel,el("h3","Already booked"),el("p",W.formatTime(task.start)+" – "+W.formatTime(task.end)+" · exactly "+task.minutes+" minutes needed","muted"));
+    append(panel,el("h3","Available planning window"),el("p",W.formatTime(task.start)+" – "+W.formatTime(task.end),"time"));
+    if(task.kind==="plan"){
+      const rules=el("ul",null,"rules");
+      for(const activity of task.activities) rules.append(el("li",activity.label+" — exactly "+activity.minutes+" minutes"));
+      rules.append(el("li",task.activities[0].label+" must finish before "+task.activities[1].label.toLowerCase()+" begins."));
+      rules.append(el("li","Leave at least "+task.gap+" minutes between the activities."));
+      append(panel,el("h3","Requirements"),rules);
+    } else panel.append(el("p","Exactly "+task.minutes+" minutes needed.","muted"));
+    panel.append(el("h3","Already booked"));
     const list=el("ul",null,"schedule");
     for(const booking of task.bookings){
       const li=el("li");append(li,el("span",booking.label,"event-name"),el("span",W.formatSlot(booking),"time"));list.append(li);
     }
-    append(panel,list,el("p","A slot can start exactly when another booking ends.","muted"));
+    append(panel,list,el("p","Do not overlap any existing booking. A slot can start exactly when a booking ends.","muted"));
     return panel;
   }
   function taskView() {
-    const id=state.stage, task=W.TASKS[id], item=state.tasks[id], block=el("div");
+    const id=state.stage, task=W.taskFor(state), item=state.tasks[id], block=el("div");
     const tag={practice:"Try · standard coaching",adapt:"Try with your coach",solo:"Try on your own · no hints"}[id];
     block.append(heading(tag,task.title,task.description));
     if(id==="adapt"){
@@ -316,7 +410,7 @@ const Walkthrough = (() => {
       rule.id="coach-status";block.append(rule);
     }
     if(id==="solo"){
-      const note=el("div",null,"note");note.append(el("p","For this final exercise, there is no coach and no hint button. Choose a time yourself, or skip if you prefer."));block.append(note);
+      const note=el("div",null,"note");note.append(el("p","For this final exercise, there is no coach and no hint button. Choose an answer yourself, or skip if you prefer."));block.append(note);
     }else{
       block.append(el("p",id==="adapt"?"Request a hint to see how your confirmed preference changes the guidance.":"Try choosing a time yourself, or request a standard hint.","muted"));
     }
@@ -324,15 +418,26 @@ const Walkthrough = (() => {
     layout.append(bookedPanel(task));
     const right=el("div");
     const field=el("fieldset");
-    field.append(el("legend","Which time fits?"));
+    field.append(el("legend",task.kind==="plan"?"Which complete plan fits?":"Which time fits?"));
     const check=btn("Check my answer",()=>dispatch({type:"submit",index:selectedSlot},"feedback"),"primary");
     check.disabled=selectedSlot===null;
-    for(let i=0;i<task.slots.length;i++){
+    const choices=W.choicesFor(task);
+    for(let i=0;i<choices.length;i++){
       const radio=el("input");radio.type="radio";radio.name="slot";radio.value=String(i);
       radio.checked=(item.outcome!==null?item.choice:selectedSlot)===i;
       radio.disabled=item.outcome!==null;
       radio.addEventListener("change",()=>{selectedSlot=i;check.disabled=false;});
-      field.append(append(el("label",null,"choice"),radio,el("span",W.formatSlot(task.slots[i]))));
+      const label=el("label",null,"choice");
+      if(task.kind==="plan"){
+        const plan=el("span",null,"plan-option");
+        plan.append(el("strong","Plan "+String.fromCharCode(65+i)));
+        for(let j=0;j<task.activities.length;j++){
+          const row=el("span",null,"plan-row");
+          append(row,el("span",task.activities[j].label),el("span",W.formatSlot(choices[i][j]),"plan-time"));
+          plan.append(row);
+        }
+        field.append(append(label,radio,plan));
+      }else field.append(append(label,radio,el("span",W.formatSlot(choices[i]))));
     }
     right.append(field);
     if(item.outcome===null){
@@ -348,7 +453,7 @@ const Walkthrough = (() => {
       append(hint,el("h3",item.visibleHint==="standard"?"Standard coaching hint":"Your confirmed coaching preference in action"),el("p",W.hintText(item.visibleHint,task)));
       if(id==="adapt"&&item.visibleHint!=="standard"){
         const comparison=el("div",null,"comparison");
-        append(comparison,el("h3","What the standard coach would say"),el("p",W.STANDARD));
+        append(comparison,el("h3","What the standard coach would say"),el("p",W.hintText("standard",task)));
         hint.append(comparison);
       }
       right.append(hint);
@@ -367,7 +472,7 @@ const Walkthrough = (() => {
   }
   function done() {
     const block=el("div");
-    block.append(heading("Walkthrough complete","You just explored reciprocal coaching.","Here is what happened in this demonstration, without treating the three tasks as a scientific comparison."));
+    block.append(heading(state.difficulty==="challenge"?"Challenge complete":"Walkthrough complete","You just explored reciprocal coaching.","Here is what happened in this demonstration, without treating the three tasks as a scientific comparison."));
     const results=el("div",null,"results");
     for(const [id,label] of [["practice","Standard coaching"],["adapt","Coaching after your choice"],["solo","Independent task"]]){
       const item=state.tasks[id], box=el("section",null,"result");

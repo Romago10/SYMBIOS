@@ -8,7 +8,7 @@ What happens when a person corrects an AI's approach rather than simply correcti
 
 ## Try it yourself
 
-[Open the interactive coaching walkthrough](demo/README.md). Download the standalone HTML file or open it from a local checkout. Try an everyday task, teach the coach how you prefer to be helped, then try a new task on your own. No AI model, Python setup or account required. This is a prewritten educational demonstration, not human learning evidence.
+[Open the interactive coaching walkthrough](demo/README.md). Download the standalone HTML file or open it from a local checkout. Choose a quick exercise or a more challenging multi-constraint planning route, teach the coach how you prefer to be helped, then try a new task on your own. No AI model, Python setup or account required. This is a prewritten educational demonstration, not human learning evidence.
 
 ## How it works
 

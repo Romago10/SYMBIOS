@@ -203,7 +203,7 @@ function runUI(){
 test("UI wires the complete interactive flow, focuses status and retains no previous result after restart",()=>{
   const {document:doc,click,choose}=runUI();
   assert.match(doc.text(),/Can AI help us become more independent/);
-  click("Try it yourself");
+  click("Quick walkthrough");
   assert.equal(doc.activeElement.id,"step-heading");
   assert.ok(doc.find(n=>n.textContent==="Check my answer"&&n.disabled));
   choose("slot","1");
@@ -242,7 +242,7 @@ test("UI wires the complete interactive flow, focuses status and retains no prev
 
 test("UI can skip coaching preferences and finish an independent answer without any hint",()=>{
   const {document:doc,click,choose}=runUI();
-  click("Try it yourself");
+  click("Quick walkthrough");
   click("Skip this task");
   click("Teach the coach");
   click("Keep standard coaching");
@@ -255,4 +255,112 @@ test("UI can skip coaching preferences and finish an independent answer without 
   assert.match(doc.text(),/Independent task Correct No coaching available/);
   doc.restart.emit("click");
   assert.equal(doc.restart.hidden,true);
+});
+
+test("challenge tasks each have exactly one valid plan and distinct, single-constraint distractors",()=>{
+  for(const [key,expected] of [["practice",1],["adapt",2],["solo",0]]){
+    const task=W.CHALLENGE_TASKS[key];
+    const outcomes=plain(task.plans.map((_,i)=>W.checkSlot(task,i)));
+    assert.equal(task.plans.length,4);
+    assert.equal(outcomes.filter(row=>row.correct).length,1);
+    assert.equal(outcomes[expected].correct,true);
+    const reasons=outcomes.filter(r=>!r.correct).map(r=>r.reason);
+    assert.equal(reasons.filter(r=>/must finish before/.test(r)).length,1);
+    assert.equal(reasons.filter(r=>/minutes between/.test(r)).length,1);
+    assert.equal(reasons.filter(r=>/overlaps with/.test(r)).length,1);
+    // Check every alternative's exact activity durations and window separately.
+    for(const plan of task.plans) {
+      assert.equal(plan.length,task.activities.length);
+      for(let i=0;i<plan.length;i++){
+        assert.equal(plan[i].end-plan[i].start,task.activities[i].minutes);
+        assert.ok(plan[i].start>=task.start && plan[i].end<=task.end);
+      }
+      const violations=[
+        plan.some(slot=>task.bookings.some(b=>slot.start<b.end&&b.start<slot.end)),
+        plan[1].start<plan[0].end,
+        plan[1].start>=plan[0].end&&plan[1].start-plan[0].end<task.gap
+      ];
+      assert.equal(violations.filter(Boolean).length,outcomes[task.plans.indexOf(plan)].correct?0:1);
+    }
+  }
+  const task=plain(W.CHALLENGE_TASKS.practice);
+  task.plans[1][0].start=task.start-1;
+  assert.match(W.checkSlot(task,1).reason,/outside/);
+  task.plans[1][0].start=task.start;
+  task.plans[1][0].end-=1;
+  assert.match(W.checkSlot(task,1).reason,/exactly 20 minutes/);
+});
+
+test("challenge selection preserves explicit coaching permission and the independent gate",()=>{
+  assert.throws(()=>call(W.newState(),"start",{difficulty:"unknown"}));
+  const state=call(W.newState(),"start",{difficulty:"challenge"});
+  assert.equal(state.difficulty,"challenge");
+  assert.equal(W.taskFor(state).kind,"plan");
+  const fixed=call(state,"requestHint");
+  assert.equal(fixed.tasks.practice.visibleHint,"standard");
+  const teach=call(call(fixed,"submit",{index:1}),"next");
+  const offered=call(teach,"draft",{key:"selfCheck"});
+  assert.equal(offered.confirmed,null);
+  const selected=call(offered,"confirm");
+  assert.equal(selected.difficulty,"challenge");
+  assert.equal(selected.tasks.adapt.visibleHint,null);
+  const help=call(selected,"requestHint");
+  assert.match(W.hintText(help.tasks.adapt.visibleHint,W.taskFor(help)),/15 minutes/);
+  const unaided=call(call(help,"submit",{index:2}),"next");
+  assert.equal(W.taskFor(unaided).title,"Arrange an equipment repair");
+  assert.throws(()=>call(unaided,"requestHint"));
+  assert.equal(call(unaided,"submit",{index:0}).tasks.solo.outcome,"correct");
+  assert.equal(call(unaided,"submit",{index:1}).tasks.solo.outcome,"incorrect");
+  assert.equal(call(unaided,"reset").difficulty,"quick");
+});
+
+test("challenge coaching styles differ without revealing a complete plan",()=>{
+  for(const task of Object.values(W.CHALLENGE_TASKS)){
+    const codes=["standard",...Object.keys(W.RULES)];
+    const hints=codes.map(code=>W.hintText(code,task));
+    assert.equal(new Set(hints).size,4);
+    for(const hint of hints)
+      for(const plan of task.plans)
+        for(const slot of plan)
+          assert.ok(!hint.includes(W.formatSlot(slot)));
+  }
+});
+
+test("UI exposes the optional harder route, runs all three plans and retains the original quick route",()=>{
+  const {document:doc,click,choose}=runUI();
+  assert.ok(doc.find(n=>n.textContent==="Quick walkthrough"));
+  assert.ok(doc.find(n=>n.textContent==="Try a challenge"));
+  click("Try a challenge");
+  assert.match(doc.text(),/Plan a volunteer morning/);
+  assert.match(doc.text(),/Requirements/);
+  assert.match(doc.text(),/at least 10 minutes/);
+  assert.match(doc.text(),/Which complete plan fits/);
+  assert.equal(doc.all().filter(n=>n.tagName==="input"&&n.name==="slot").length,4);
+  choose("slot","2");
+  click("Show a hint");
+  assert.match(doc.text(),/Review each proposed plan/);
+  click("Check my answer");
+  assert.match(doc.text(),/at least 10 minutes between them/);
+  click("Teach the coach");
+  choose("preference","selfCheck");
+  click("Confirm my coaching preference");
+  assert.match(doc.text(),/Plan a community event/);
+  assert.equal(doc.getElementById("hint"),null);
+  click("Show a hint");
+  assert.match(doc.text(),/15 minutes between the activities/);
+  choose("slot","2");
+  click("Check my answer");
+  assert.match(doc.text(),/Both activities fit the available time/);
+  click("Try a new task on my own");
+  assert.match(doc.text(),/Arrange an equipment repair/);
+  assert.ok(!doc.find(n=>n.tagName==="button"&&/hint/i.test(n.textContent)));
+  choose("slot","0");
+  click("Check my answer");
+  click("See my walkthrough");
+  assert.match(doc.text(),/Challenge complete/);
+  assert.match(doc.text(),/Independent task Correct No coaching available/);
+  doc.restart.emit("click");
+  click("Quick walkthrough");
+  assert.match(doc.text(),/Make room for an appointment/);
+  assert.equal(doc.all().filter(n=>n.tagName==="input"&&n.name==="slot").length,3);
 });

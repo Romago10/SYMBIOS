@@ -213,8 +213,85 @@ def _timeline(session: dict, records: list[dict], lookup: dict[str, int]) -> str
             f'<ol class="event-list">{rows}</ol></div>')
 
 
+def _plain_metric(metric: dict, unit: str, label: str, css: str) -> str:
+    """Translate the existing metric without recomputing or hiding missing data."""
+    if metric["value"] is None or not metric["denominator"]:
+        count = "Not measured"
+    else:
+        count = f'{metric["numerator"]} of {metric["denominator"]}'
+    return (
+        f'<div class="result {css}"><h3>{_h(label)}</h3>'
+        f'<p class="result-count">{_h(count)}</p><p>{_h(unit)}</p>'
+        f'<p class="muted result-note">{_h(metric["missing"])} missing · '
+        f'{_h(metric["excluded"])} excluded</p></div>'
+    )
+
+
+def _plain_summary(phase_groups: dict) -> str:
+    """Reader-first explanation; the example is illustrative, not trial evidence."""
+    training = phase_groups["training"]
+    transfer = phase_groups["transfer"]
+    labels = (("baseline", "Fixed coaching", "fixed"), ("adaptive", "Adaptive coaching", "adaptive"))
+    attempt_cells = "".join(
+        _plain_metric(training[arm]["accuracy"], "correct practice attempts", label, css)
+        for arm, label, css in labels
+    )
+    transfer_cells = "".join(
+        _plain_metric(transfer[arm]["accuracy"], "correct independent tasks with a recorded score", label, css)
+        for arm, label, css in labels
+    )
+    return f"""
+<section class="intro" aria-labelledby="why-title">
+  <p class="sub">SYMBIOS / PRAXIS</p>
+  <h1 id="why-title">Can AI help us learn to do more on our own?</h1>
+  <p class="lead">SYMBIOS explores how people can teach an AI to give better help. PRAXIS checks whether that help supports independent learning, not just getting the right answer today.</p>
+  <div class="notice"><strong>This is a simulated demonstration, not a human learning study.</strong> The learner and coaching responses are scripted. No real AI model or human participant was involved in this report.</div>
+</section>
+<section class="panel story" aria-labelledby="story-title">
+  <h2 id="story-title">Imagine learning to fold paper</h2>
+  <p class="muted">An everyday example to explain the idea. This is not a recorded experiment.</p>
+  <div class="learner-message"><p class="speaker">You tell the coach</p><p>“Please give me a way to check my work before showing me the next step.”</p></div>
+  <div class="story-grid">
+    <div class="coach fixed">
+      <h3>Fixed coaching</h3>
+      <p class="muted">Uses its existing coaching instructions.</p>
+      <p class="reply">“Try following the folding guide carefully.”</p>
+    </div>
+    <div class="coach adaptive">
+      <h3>Adaptive coaching</h3>
+      <p class="muted">Can use the new coaching rule you explicitly confirm.</p>
+      <p class="reply">“Check whether the edges line up. Try it yourself before we move on.”</p>
+    </div>
+  </div>
+  <p class="story-end"><strong>The goal:</strong> the next time you fold a new shape, can you do it without help? That is what we want to measure.</p>
+</section>
+<section class="panel" aria-labelledby="how-title">
+  <h2 id="how-title">How the project works</h2>
+  <ol class="steps">
+    <li><strong>Try</strong><span>Attempt a task and ask for help when needed.</span></li>
+    <li><strong>Teach the coach</strong><span>Explain what kind of guidance would be useful, and confirm it.</span></li>
+    <li><strong>Adapt</strong><span>SYMBIOS can use the confirmed guidance when it applies.</span></li>
+    <li><strong>Try without help</strong><span>PRAXIS scores a new task independently of the coach.</span></li>
+  </ol>
+</section>
+<section class="panel" aria-labelledby="results-title">
+  <h2 id="results-title">What happened in this simulation?</h2>
+  <p>Both scripted learners practiced the same set of simple database exercises, then tried new exercises without coaching. These numbers come from the recorded run, not from the paper-folding example.</p>
+  <div class="result-group"><h3>While practicing with coaching available</h3>
+  <p class="muted">Each attempt counts, including retries. This is not a count of skills learned.</p>
+  <div class="result-grid">{attempt_cells}</div></div>
+  <div class="result-group"><h3>On new tasks, without coaching</h3>
+  <p class="muted">Only recorded, eligible scores count. A missing or excluded score is not an incorrect answer.</p>
+  <div class="result-grid">{transfer_cells}</div></div>
+  <p class="interpretation"><strong>What this tells us:</strong> the software can compare practice and independent performance as separate measures. The script was designed to produce different practice outcomes and identical independent outcomes. It does not show that adaptive coaching improves real human learning.</p>
+</section>
+<section class="panel next-question" aria-labelledby="next-title"><h2 id="next-title">What we still need to find out</h2>
+<p>Will this approach select useful coaching in unfamiliar situations? Will people remember and apply what they learn without the AI? Those questions require separate real-model tests and a carefully designed human study.</p></section>
+"""
+
+
 def _render_html(report: dict, events: list[dict]) -> str:
-    """Self-contained, escaped, script-free synthetic audit view."""
+    """Self-contained, escaped, script-free overview and expandable audit view."""
     if report["data_mode"] != "synthetic_only" or len(report["sessions"]) != 2:
         raise ValueError("demo report requires exactly two synthetic sessions")
     arms = {s["configuration"]["condition_assignment"]: s for s in report["sessions"]}
@@ -242,15 +319,13 @@ def _render_html(report: dict, events: list[dict]) -> str:
             return [e["payload"].get("selection_code") for e in records if e["event_type"] == "assistance"]
         a, b = codes(base_records), codes(adaptive_records)
         task_rows.append((phase, task_id, base_records, adaptive_records, a, b))
-    # Open the first divergent coaching trace, not a hand-picked performance claim.
-    first = next((row[1] for row in task_rows if row[4] != row[5]), None)
+    # Raw task traces stay closed until the visitor requests the evidence.
     traces = []
     for phase, task_id, fixed, reciprocal, before, after in task_rows:
         labels = ("Fixed: " + ", ".join(before) if before else "Fixed: no assistance")
         labels += (" · Reciprocal: " + ", ".join(after) if after else " · Reciprocal: no assistance")
-        opened = " open" if task_id == first else ""
         traces.append(
-            f'<details{opened}><summary><span><strong>{_h(task_id)}</strong>'
+            f'<details><summary><span><strong>{_h(task_id)}</strong>'
             f'<small>{_h(phase.title())} · {_h(labels)}</small></span></summary>'
             f'<div class="timeline-grid">{_timeline(arms["baseline"], fixed, lookup)}'
             f'{_timeline(arms["adaptive"], reciprocal, lookup)}</div></details>'
@@ -271,7 +346,7 @@ def _render_html(report: dict, events: list[dict]) -> str:
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>SYMBIOS · PRAXIS synthetic experiment</title>
+<title>SYMBIOS / PRAXIS — Can AI help us learn independently?</title>
 <style>
 :root {{color-scheme:light; --bg:#f5f4f0; --surface:#fff; --ink:#182c36; --muted:#51616b; --line:#dce2df; --fixed:#516e91; --adaptive:#16766d; --accent:#0b655c}}
 * {{box-sizing:border-box}} body {{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5}}
@@ -282,8 +357,15 @@ a {{color:#095c54;text-decoration:underline;text-underline-offset:3px}} a:focus-
 .trace-heading {{margin:34px 0 12px}} details {{background:var(--surface);border:1px solid var(--line);border-radius:10px;margin:10px 0;overflow:hidden}} summary {{padding:15px 18px;cursor:pointer;list-style-position:inside}} summary strong {{font-size:.95rem;overflow-wrap:anywhere}} summary small {{margin:4px 0 0 18px}} details[open]>summary {{border-bottom:1px solid var(--line);background:#f9fbf9}} .timeline-grid {{padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:14px}} .timeline {{min-width:0}} .timeline h3 {{color:var(--fixed);border-bottom:2px solid var(--fixed);padding-bottom:6px}} .timeline.adaptive h3 {{color:var(--adaptive);border-color:var(--adaptive)}} .event-list {{list-style:none;padding:0;margin:0;display:grid;gap:7px}} .event {{border:1px solid var(--line);border-radius:8px;padding:11px;overflow-wrap:anywhere}} .event:target {{outline:2px solid var(--adaptive);background:#e9f5f2;scroll-margin-top:12px}} .event-head {{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.79rem;font-weight:700;color:#405c70;margin-bottom:7px}} .event p {{font-size:.91rem;margin:6px 0}} pre,code {{font-family:ui-monospace,Consolas,monospace;font-size:.84rem}} pre {{margin:6px 0;background:#edf2f2;padding:8px;border-radius:5px;white-space:pre-wrap;overflow-wrap:anywhere}} .refs {{border-top:1px solid var(--line);padding-top:6px;margin-top:7px}} .ok {{color:#14684e}} .wrong {{color:#a03432}} .unknown {{color:#79560f}}
 .prov {{display:grid;grid-template-columns:1fr 1fr;gap:18px}} dl {{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 10px;margin:8px 0}} dt {{font-size:.83rem;color:var(--muted)}} dd {{margin:0;font-size:.86rem;overflow-wrap:anywhere}} .downloads {{display:flex;gap:13px;flex-wrap:wrap;margin-top:12px}} .downloads a {{padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:#f8faf9;font-size:.87rem}}
 @media(max-width:700px) {{main {{padding:22px 13px 40px}} .kpis {{grid-template-columns:1fr}} .timeline-grid,.prov {{grid-template-columns:1fr}} .panel {{padding:12px}} th,td {{padding:9px 5px}} table {{min-width:500px}}}} @media print {{body {{background:white}} details:not([open]) {{display:none}} .downloads {{display:none}} .panel {{break-inside:avoid}}}}
+
+.intro {{max-width:850px;margin:0 auto 26px;text-align:left}} .intro h1 {{font-size:clamp(2rem,5vw,3.35rem);max-width:780px;line-height:1.12;letter-spacing:-.045em}} .lead {{font-size:clamp(1rem,2.3vw,1.25rem);line-height:1.55;color:var(--muted);max-width:740px;margin-top:16px}} .intro .notice {{font-size:.96rem}} .speaker {{font-size:.82rem;font-weight:700;color:var(--accent);margin-bottom:5px}} .learner-message {{background:#edf4f0;border-radius:10px;padding:15px 18px;margin:18px 0;max-width:760px}} .learner-message p:last-child {{margin-bottom:0;font-size:1.03rem}} .story-grid,.result-grid {{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}} .coach,.result {{border:1px solid var(--line);border-top:4px solid var(--fixed);padding:16px;border-radius:9px;background:#fff;min-width:0}} .coach.adaptive,.result.adaptive {{border-top-color:var(--adaptive)}} .coach h3,.result h3 {{font-size:1rem}} .reply {{font-size:1.03rem;margin-top:16px;margin-bottom:0}} .story-end {{margin:18px 0 0}} .steps {{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;list-style-position:inside;margin:18px 0 0;padding:0;counter-reset:none}} .steps li {{border-left:2px solid var(--line);padding:2px 0 2px 12px;overflow-wrap:break-word}} .steps li strong {{font-size:1rem}} .steps li span {{display:block;font-size:.95rem;color:var(--muted);margin-top:6px}} .result-group {{margin:22px 0}} .result-group>h3 {{font-size:1.04rem}} .result-group>.muted {{font-size:.92rem}} .result-count {{font-size:clamp(1.6rem,4vw,2.4rem);letter-spacing:-.035em;font-weight:750;line-height:1.2;margin:8px 0}} .result p {{margin-bottom:7px}} .result-note {{font-size:.87rem}} .interpretation {{border-top:1px solid var(--line);padding-top:16px;margin-bottom:0}} .next-question p {{margin-bottom:0}} .technical-report {{margin-top:28px}} .technical-report>summary {{padding:18px 22px}} .technical-report>summary strong {{font-size:1.05rem}} .technical-content {{padding:16px;min-width:0}} .technical-content .mast {{margin:0 0 12px}}
+@media(max-width:700px) {{.story-grid,.result-grid {{grid-template-columns:1fr}} .steps {{grid-template-columns:repeat(2,minmax(0,1fr))}} .technical-content {{padding:9px}}}} @media(max-width:360px) {{.steps {{grid-template-columns:1fr}}}}
 </style></head><body><main>
-<header class="mast"><div><p class="sub">SYMBIOS / PRAXIS</p><h1>Paired coaching experiment</h1><p class="muted">Fixed assistance compared with confirmed-context adaptation.</p></div>
+{_plain_summary(phase_groups)}
+<details class="technical-report" id="technical-report">
+<summary><strong>Technical report and original evidence</strong><small>Scoring tables, complete interaction timelines, reproducibility settings and raw data files</small></summary>
+<div class="technical-content">
+<header class="mast"><div><h2>Paired coaching experiment</h2><p class="muted">Fixed assistance compared with confirmed-context adaptation.</p></div>
 <div class="run-meta">Seed {_h(config["seed"])}<br>Protocol {_h(config["protocol_version"])}</div></header>
 <div class="notice"><strong>Synthetic engineering run only.</strong> The learner and adapter are deterministic scripts. Training differences are deliberately constructed, not evidence of human learning, real model accuracy, or clinical effectiveness. No participant data or inference services are used.</div>
 <div class="kpis"><div class="kpi"><strong>{len(events)}</strong><span>Committed events</span></div>
@@ -295,6 +377,7 @@ a {{color:#095c54;text-decoration:underline;text-underline-offset:3px}} a:focus-
 <section class="panel" aria-labelledby="prov-title"><h2 id="prov-title">Run provenance</h2><div class="prov"><div><h3>Fixed</h3>{provenance(arms["baseline"])}</div><div><h3>Reciprocal</h3>{provenance(arms["adaptive"])}</div></div>
 <p class="muted">Run ID: <code>{_h(config["run_id"])}</code></p><p class="muted">Pre/post acquisition, actual retention and complementarity are not collected in this demo. Exact timestamps and scorer latency vary across runs.</p>
 <div class="downloads"><a href="events.jsonl">Event JSONL</a><a href="events.sqlite">SQLite log</a><a href="metrics.json">Metrics JSON</a><a href="metrics.csv">Metrics CSV</a><a href="manifest.json">Run manifest</a></div></section>
+</div></details>
 </main></body></html>
 """
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jRl5XZ34DTocrSFO+8I9uG7WYcavWHVk1OBRiIXP6T8=' 'sha256-wm+8/GZ0D3ddoGCzlPH789Z5a18lgzzcs1TIsUBBmqM='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qsYUey8r42dlIFunMGEz2Xp6cKRYBfHx/RfVjDTNOOU=' 'sha256-/r0rxi+jnIu4GkHBjRxhJCQdPCNez6uIXr/YhHXmHXc='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <title>SYMBIOS / PRAXIS — Try reciprocal coaching</title>
 <style>
 :root{
@@ -20,7 +20,7 @@ body{margin:0;background:var(--paper);color:var(--ink);line-height:1.55}
 button,input{font:inherit}
 button{cursor:pointer}
 button:disabled{cursor:not-allowed;opacity:.55}
-button:focus-visible,input:focus-visible,a:focus-visible,[tabindex="-1"]:focus-visible{
+button:focus-visible,input:focus-visible,a:focus-visible,summary:focus-visible,[tabindex="-1"]:focus-visible{
   outline:3px solid #a05f20;outline-offset:4px
 }
 button,a{touch-action:manipulation}
@@ -74,6 +74,16 @@ legend{font-weight:750;font-size:1.01rem;margin-bottom:10px;padding:0}
 .hint-box{background:var(--tint);border-radius:10px;padding:14px 16px;margin-top:15px}
 .hint-box p:last-child,.note p:last-child,.feedback p:last-child{margin-bottom:0}
 .hint-box .comparison{border-top:1px solid #c5d6ca;margin-top:12px;padding-top:12px}
+.coaching-feedback{margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:#fbfcf9}
+.coaching-feedback summary{cursor:pointer;font-weight:700;color:var(--accent-dark);padding:3px 0}
+.coaching-feedback fieldset{margin-top:14px}
+.coaching-feedback .choice{padding:9px 10px;min-height:44px;margin-bottom:7px;font-size:.92rem}
+.coaching-feedback .choice:has(input:checked){padding:8px 9px}
+.coaching-feedback .proposal{margin-top:12px}
+.coaching-feedback .proposal:empty{display:none}
+.coaching-feedback .proposal p{margin-bottom:8px}
+.coaching-feedback .row-actions{margin-top:10px}
+.feedback-status{margin-top:12px;color:var(--accent-dark);font-size:.92rem;font-weight:600}
 .rule-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:0 0 20px;padding:13px 15px;background:#edf3ed;border:1px solid #d4e1d6;border-radius:10px}
 .rule-bar p{margin:0}
 .rule-bar strong{display:block}
@@ -193,13 +203,20 @@ const Walkthrough = (() => {
     principle:{label:"Explain the underlying idea",description:"Help me understand why something works."},
     selfCheck:{label:"Help me check my own work",description:"Give me a checklist instead of choosing for me."}
   });
+  // Feedback has an explicit, prewritten mapping to a proposed preference. Approval is a separate action.
+  const FEEDBACK = Object.freeze({
+    helpful:{label:"That helped. Keep this approach.",rule:null},
+    step:{label:"Give me just one clear next step.",rule:"step"},
+    why:{label:"I'd like to understand why this works.",rule:"principle"},
+    check:{label:"Help me check my own work instead.",rule:"selfCheck"},
+    tooMuch:{label:"That was too much information at once.",rule:"step"}
+  });
   const STANDARD = "Look at the schedule and compare each possible time with the existing bookings.";
   const hasOwn = (obj,key) => typeof key === "string" && Object.prototype.hasOwnProperty.call(obj,key);
   function newState() {
+    const taskState=()=>({outcome:null,choice:null,visibleHint:null,shownHints:[],feedbackChoice:null,feedbackNotice:null});
     return {stage:"intro", difficulty:"quick", draft:null, confirmed:null, tasks:{
-      practice:{outcome:null, choice:null, visibleHint:null, shownHints:[]},
-      adapt:{outcome:null, choice:null, visibleHint:null, shownHints:[]},
-      solo:{outcome:null, choice:null, visibleHint:null, shownHints:[]}
+      practice:taskState(),adapt:taskState(),solo:taskState()
     }};
   }
   function formatTime(minutes) {
@@ -245,13 +262,13 @@ const Walkthrough = (() => {
   function hintText(code, task) {
     if(task.kind==="plan"){
       if(code==="standard") return "Review each proposed plan against the scheduling requirements and existing bookings.";
-      if(code==="step") return "Start with the required order. Set aside any plan that schedules the second activity before the first finishes. Then check the break between the activities.";
+      if(code==="step") return "As a first step, set aside any plan that schedules the second activity before the first finishes.";
       if(code==="principle") return "A plan is valid only when every requirement is satisfied at once. Individual time slots can fit while a complete plan fails because the activities are in the wrong order, overlap a booking, or leave too little time between them.";
       if(code==="selfCheck") return "For your chosen plan, check each activity's duration and time window, then compare both with the existing bookings. Finally, check the required order and whether there are at least "+task.gap+" minutes between the activities.";
       throw Error("Invalid coaching code");
     }
     if (code==="standard") return STANDARD;
-    if (code==="step") return "Start by marking where each booking ends. Then look for a gap of "+task.minutes+" minutes.";
+    if (code==="step") return "Start by looking for an open gap of at least "+task.minutes+" minutes within the planning window.";
     if (code==="principle") return "A time slot fits when it stays inside the allowed window and doesn't overlap any booking. Two bookings can touch at their start and end times without overlapping.";
     if (code==="selfCheck") return "Check your chosen slot: is it exactly "+task.minutes+" minutes? Does it fit inside the allowed window? Does any part overlap an existing booking?";
     throw Error("Invalid coaching code");
@@ -277,24 +294,37 @@ const Walkthrough = (() => {
     if (hasOwn(TASKS,stage)) {
       const item=state.tasks[stage];
       if(action.type==="next" && item.outcome!==null)
-        return {...state,stage:{practice:"teach",adapt:"solo",solo:"done"}[stage]};
+        return {...state,stage:{practice:state.confirmed===null?"teach":"adapt",adapt:"solo",solo:"done"}[stage]};
       if(item.outcome!==null) throw Error("Task is already complete");
       if(action.type==="requestHint" && stage!=="solo") {
         const code=stage==="adapt" && hasOwn(RULES,state.confirmed) ? state.confirmed : "standard";
-        return changeTask(state,{...item,visibleHint:code,shownHints:[...new Set([...item.shownHints,code])]});
+        return changeTask(state,{...item,visibleHint:code,shownHints:[...new Set([...item.shownHints,code])],feedbackChoice:null,feedbackNotice:null});
       }
-      if(action.type==="revoke" && stage==="adapt" && hasOwn(RULES,state.confirmed)) {
-        return {...changeTask(state,{...item,visibleHint:null}),confirmed:null};
+      if(stage!=="solo" && item.visibleHint!==null){
+        if(action.type==="selectFeedback" && hasOwn(FEEDBACK,action.key))
+          return changeTask(state,{...item,feedbackChoice:action.key,feedbackNotice:null});
+        if(action.type==="dismissFeedback" && hasOwn(FEEDBACK,item.feedbackChoice))
+          return changeTask(state,{...item,feedbackChoice:null,feedbackNotice:"Suggestion dismissed. No preference changed."});
+        if(action.type==="confirmFeedback" && hasOwn(FEEDBACK,item.feedbackChoice)){
+          const rule=FEEDBACK[item.feedbackChoice].rule;
+          // Positive feedback, by itself, authorizes no new rule.
+          if(rule===null) return changeTask(state,{...item,feedbackChoice:null,feedbackNotice:"No coaching preference changed."});
+          const notice=stage==="practice" ? "Preference confirmed for your next coached task. This practice hint is unchanged." : "Coaching preference confirmed. Request another hint to see the confirmed approach.";
+          return {...changeTask(state,{...item,visibleHint:stage==="practice"?item.visibleHint:null,feedbackChoice:null,feedbackNotice:notice}),confirmed:rule};
+        }
+      }
+      if(action.type==="revoke" && stage!=="solo" && hasOwn(RULES,state.confirmed)) {
+        return {...changeTask(state,{...item,visibleHint:stage==="practice"?item.visibleHint:null,feedbackChoice:null,feedbackNotice:"Preference removed. Future hints use standard coaching."}),confirmed:null};
       }
       if(action.type==="submit") {
         const score=checkSlot(taskFor(state),action.index);
-        return changeTask(state,{...item,choice:action.index,outcome:score.correct?"correct":"incorrect"});
+        return changeTask(state,{...item,choice:action.index,outcome:score.correct?"correct":"incorrect",feedbackChoice:null,feedbackNotice:null});
       }
-      if(action.type==="skipTask") return changeTask(state,{...item,outcome:"skipped",choice:null});
+      if(action.type==="skipTask") return changeTask(state,{...item,outcome:"skipped",choice:null,feedbackChoice:null,feedbackNotice:null});
     }
     throw Error("Action is not available at this step");
   }
-  return Object.freeze({TASKS,CHALLENGE_TASKS,RULES,STANDARD,newState,formatTime,formatSlot,taskFor,choicesFor,checkSlot,hintText,transition});
+  return Object.freeze({TASKS,CHALLENGE_TASKS,RULES,FEEDBACK,STANDARD,newState,formatTime,formatSlot,taskFor,choicesFor,checkSlot,hintText,transition});
 })();
 </script>
 <script id="walkthrough-interface">
@@ -344,7 +374,7 @@ const Walkthrough = (() => {
       el("p","The quick route uses one appointment at a time. The challenge route asks you to plan two activities with strict timing, order and break requirements.","route-note muted"));
     const story=el("aside",null,"story");
     const list=el("ol");
-    for(const text of ["Try a task with the usual coaching.","Choose how you want the coach to help.","See it use your confirmed preference.","Try a new task without any coaching."]) list.append(el("li",text));
+    for(const text of ["Try a task with the usual coaching.","Give feedback on a hint, or choose how you want the coach to help.","See it use your confirmed preference.","Try a new task without any coaching."]) list.append(el("li",text));
     append(story,el("h2","What you'll experience"),list,el("p","No sign-up, technical knowledge or AI installation needed.","muted"));
     return append(grid,left,story);
   }
@@ -392,17 +422,49 @@ const Walkthrough = (() => {
     append(panel,list,el("p","Do not overlap any existing booking. A slot can start exactly when a booking ends.","muted"));
     return panel;
   }
+  function coachingFeedback(id,item) {
+    const details=el("details",null,"coaching-feedback");
+    details.open=item.feedbackChoice!==null;
+    details.append(el("summary","Was that helpful? Give the coach feedback"));
+    const field=el("fieldset");
+    field.append(el("legend","What would you prefer?"));
+    const proposal=el("div",null,"proposal");
+    const explanation=el("p");explanation.setAttribute("role","status");
+    const actions=el("div",null,"row-actions");
+    function updateProposal(){
+      const key=state.tasks[id].feedbackChoice;
+      if(key===null){proposal.replaceChildren();return;}
+      const rule=W.FEEDBACK[key].rule;
+      explanation.textContent=rule===null?"Keep the existing preference (if any). No new coaching rule will be added.":"Suggested coaching rule: "+W.RULES[rule].label+". This will apply only if you confirm it.";
+      actions.replaceChildren(
+        btn(rule===null?"Keep current approach":id==="practice"?"Confirm for next task":"Confirm coaching change",()=>dispatch({type:"confirmFeedback"},"coachFeedback"),"primary"),
+        btn("Cancel suggestion",()=>dispatch({type:"dismissFeedback"},"coachFeedback")));
+      proposal.replaceChildren(explanation,actions);
+    }
+    for(const [key,feedback] of Object.entries(W.FEEDBACK)){
+      const input=el("input");input.type="radio";input.name="coach-feedback";input.value=key;input.checked=item.feedbackChoice===key;
+      input.addEventListener("change",()=>{
+        state=W.transition(state,{type:"selectFeedback",key});
+        const notice=document.getElementById("feedback-status");
+        if(notice) notice.hidden=true;
+        updateProposal();
+      });
+      field.append(append(el("label",null,"choice"),input,el("span",feedback.label)));
+    }
+    updateProposal();
+    return append(details,field,proposal);
+  }
   function taskView() {
     const id=state.stage, task=W.taskFor(state), item=state.tasks[id], block=el("div");
     const tag={practice:"Try · standard coaching",adapt:"Try with your coach",solo:"Try on your own · no hints"}[id];
     block.append(heading(tag,task.title,task.description));
-    if(id==="adapt"){
+    if(id==="adapt"||(id==="practice"&&state.confirmed!==null)){
       const rule=el("div",null,"rule-bar");
       const status=el("div");
       if(state.confirmed!==null) {
-        append(status,el("p","Confirmed coaching preference","muted"),el("strong",W.RULES[state.confirmed].label));
+        append(status,el("p",id==="practice"?"Confirmed for your next coached task":"Confirmed coaching preference","muted"),el("strong",W.RULES[state.confirmed].label));
         rule.append(status);
-        if(item.outcome===null) rule.append(btn("Remove preference",()=>dispatch({type:"revoke"},"notice"),"text-button danger"));
+        if(item.outcome===null) rule.append(btn("Remove preference",()=>dispatch({type:"revoke"},"coachFeedback"),"text-button danger"));
       } else {
         append(status,el("strong","Standard coaching"),el("p","No coaching preference is confirmed.","muted"));
         rule.append(status);
@@ -412,7 +474,7 @@ const Walkthrough = (() => {
     if(id==="solo"){
       const note=el("div",null,"note");note.append(el("p","For this final exercise, there is no coach and no hint button. Choose an answer yourself, or skip if you prefer."));block.append(note);
     }else{
-      block.append(el("p",id==="adapt"?"Request a hint to see how your confirmed preference changes the guidance.":"Try choosing a time yourself, or request a standard hint.","muted"));
+      block.append(el("p",id==="adapt"?"Request a hint. You can keep or revise your coaching preference.":"Try choosing a time yourself, or request a standard hint.","muted"));
     }
     const layout=el("div",null,"layout");
     layout.append(bookedPanel(task));
@@ -452,11 +514,16 @@ const Walkthrough = (() => {
       hint.id="hint";hint.setAttribute("aria-label","Coaching hint");
       append(hint,el("h3",item.visibleHint==="standard"?"Standard coaching hint":"Your confirmed coaching preference in action"),el("p",W.hintText(item.visibleHint,task)));
       if(id==="adapt"&&item.visibleHint!=="standard"){
+        hint.append(el("p","Why this hint was chosen: you confirmed “"+W.RULES[item.visibleHint].label+"”.","muted"));
         const comparison=el("div",null,"comparison");
         append(comparison,el("h3","What the standard coach would say"),el("p",W.hintText("standard",task)));
         hint.append(comparison);
       }
       right.append(hint);
+      if(item.outcome===null && id!=="solo") right.append(coachingFeedback(id,item));
+    }
+    if(item.feedbackNotice!==null){
+      const notice=el("p",item.feedbackNotice,"feedback-status");notice.id="feedback-status";notice.setAttribute("role","status");right.append(notice);
     }
     if(item.outcome!==null){
       const feedback=el("div",null,"feedback "+item.outcome);feedback.id="answer-feedback";feedback.setAttribute("role","status");
@@ -465,7 +532,7 @@ const Walkthrough = (() => {
         const score=W.checkSlot(task,item.choice);
         append(feedback,el("h3",score.correct?"That fits.":"That time doesn't fit."),el("p",score.reason));
       }
-      const nextLabel={practice:"Teach the coach",adapt:"Try a new task on my own",solo:"See my walkthrough"}[id];
+      const nextLabel={practice:state.confirmed===null?"Teach the coach":"Try with my coach",adapt:"Try a new task on my own",solo:"See my walkthrough"}[id];
       right.append(feedback,append(el("div",null,"row-actions"),btn(nextLabel,()=>dispatch({type:"next"}),"primary")));
     }
     layout.append(right);return append(block,layout);
@@ -503,7 +570,7 @@ const Walkthrough = (() => {
     }
     const content=state.stage==="intro"?intro():state.stage==="teach"?preferences():state.stage==="done"?done():taskView();
     stageRoot.replaceChildren(content);
-    const targets={heading:"step-heading",hint:"hint",feedback:"answer-feedback",notice:"coach-status"};
+    const targets={heading:"step-heading",hint:"hint",feedback:"answer-feedback",notice:"coach-status",coachFeedback:"feedback-status"};
     const target=targets[focusMode] && document.getElementById(targets[focusMode]);
     if(target) focus(target);
   }

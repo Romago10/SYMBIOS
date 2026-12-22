@@ -364,3 +364,145 @@ test("UI exposes the optional harder route, runs all three plans and retains the
   assert.match(doc.text(),/Make room for an appointment/);
   assert.equal(doc.all().filter(n=>n.tagName==="input"&&n.name==="slot").length,3);
 });
+
+test("feedback is gated on a displayed hint and valid explicit choices in a coached task",()=>{
+  const state=start();
+  for(const type of ["selectFeedback","confirmFeedback","dismissFeedback"])
+    assert.throws(()=>call(state,type,{key:"why"}));
+  const shown=call(state,"requestHint");
+  for(const key of ["constructor","unrecognized",null]) assert.throws(()=>call(shown,"selectFeedback",{key}));
+  assert.throws(()=>call(shown,"confirmFeedback"));
+  assert.throws(()=>call(shown,"dismissFeedback"));
+  const proposed=call(shown,"selectFeedback",{key:"why"});
+  assert.equal(proposed.tasks.practice.feedbackChoice,"why");
+  assert.equal(proposed.confirmed,null);
+  assert.equal(shown.tasks.practice.feedbackChoice,null);
+  const dismissed=call(proposed,"dismissFeedback");
+  assert.equal(dismissed.confirmed,null);
+  assert.equal(dismissed.tasks.practice.feedbackChoice,null);
+  assert.equal(dismissed.tasks.practice.visibleHint,"standard");
+  assert.throws(()=>call(dismissed,"confirmFeedback"));
+});
+
+test("confirming practice feedback changes only the next coached task, without automatically displaying a hint",()=>{
+  for(const difficulty of ["quick","challenge"]){
+    for(const [key,rule] of [["why","principle"],["check","selfCheck"],["step","step"],["tooMuch","step"]]){
+      const shown=call(call(W.newState(),"start",{difficulty}),"requestHint");
+      const proposed=call(shown,"selectFeedback",{key});
+      const confirmed=call(proposed,"confirmFeedback");
+      assert.equal(confirmed.confirmed,rule);
+      assert.equal(confirmed.tasks.practice.visibleHint,"standard");
+      assert.equal(confirmed.tasks.practice.feedbackChoice,null);
+      assert.equal(call(confirmed,"requestHint").tasks.practice.visibleHint,"standard");
+      const adapted=call(call(confirmed,"submit",{index:1}),"next");
+      assert.equal(adapted.stage,"adapt");
+      assert.equal(adapted.tasks.adapt.visibleHint,null);
+      assert.equal(call(adapted,"requestHint").tasks.adapt.visibleHint,rule);
+    }
+  }
+});
+
+test("unconfirmed feedback is abandoned on task completion and helpful feedback grants no new rule",()=>{
+  const practice=call(start(),"requestHint");
+  const proposed=call(practice,"selectFeedback",{key:"why"});
+  for(const type of ["submit","skipTask"]){
+    const finished=call(proposed,type,{index:1});
+    assert.equal(finished.confirmed,null);
+    assert.equal(finished.tasks.practice.feedbackChoice,null);
+    assert.equal(call(finished,"next").stage,"teach");
+    for(const action of ["selectFeedback","confirmFeedback","dismissFeedback"]) assert.throws(()=>call(finished,action,{key:"why"}));
+  }
+  const kept=call(call(practice,"selectFeedback",{key:"helpful"}),"confirmFeedback");
+  assert.equal(kept.confirmed,null);
+  assert.equal(kept.tasks.practice.visibleHint,"standard");
+  const adapted=call(toAdapt("selfCheck"),"requestHint");
+  const still=call(call(adapted,"selectFeedback",{key:"helpful"}),"confirmFeedback");
+  assert.equal(still.confirmed,"selfCheck");
+  assert.equal(still.tasks.adapt.visibleHint,"selfCheck");
+  assert.match(still.tasks.adapt.feedbackNotice,/No coaching preference changed/);
+});
+
+test("revising confirmed coaching requires confirmation and a new explicit request; revoke abandons proposals",()=>{
+  const shown=call(toAdapt("selfCheck"),"requestHint");
+  const proposal=call(shown,"selectFeedback",{key:"why"});
+  assert.equal(proposal.confirmed,"selfCheck");
+  assert.equal(proposal.tasks.adapt.visibleHint,"selfCheck");
+  const cancelled=call(proposal,"dismissFeedback");
+  assert.equal(cancelled.confirmed,"selfCheck");
+  assert.equal(cancelled.tasks.adapt.visibleHint,"selfCheck");
+  const revised=call(proposal,"confirmFeedback");
+  assert.equal(revised.confirmed,"principle");
+  assert.equal(revised.tasks.adapt.visibleHint,null);
+  assert.deepEqual(plain(revised.tasks.adapt.shownHints),["selfCheck"]);
+  assert.throws(()=>call(revised,"confirmFeedback"));
+  const requested=call(revised,"requestHint");
+  assert.equal(requested.tasks.adapt.visibleHint,"principle");
+  assert.deepEqual(plain(requested.tasks.adapt.shownHints),["selfCheck","principle"]);
+  const removed=call(call(requested,"selectFeedback",{key:"step"}),"revoke");
+  assert.equal(removed.confirmed,null);
+  assert.equal(removed.tasks.adapt.feedbackChoice,null);
+  assert.equal(call(removed,"requestHint").tasks.adapt.visibleHint,"standard");
+  const solo=call(call(requested,"submit",{index:2}),"next");
+  for(const type of ["selectFeedback","confirmFeedback","dismissFeedback","requestHint","revoke"])
+    assert.throws(()=>call(solo,type,{key:"why"}));
+  assert.deepEqual(plain(call(proposal,"reset")),plain(W.newState()));
+});
+
+test("revoking a preference in practice keeps standard coaching and restores optional teaching",()=>{
+  const confirmed=call(call(call(start(),"requestHint"),"selectFeedback",{key:"why"}),"confirmFeedback");
+  const revoked=call(call(confirmed,"selectFeedback",{key:"check"}),"revoke");
+  assert.equal(revoked.confirmed,null);
+  assert.equal(revoked.tasks.practice.visibleHint,"standard");
+  assert.equal(revoked.tasks.practice.feedbackChoice,null);
+  assert.equal(call(call(revoked,"skipTask"),"next").stage,"teach");
+});
+
+test("UI feedback on a challenge hint can be confirmed, revised, and removed without unsolicited guidance",()=>{
+  const {document:doc,click,choose}=runUI();
+  click("Try a challenge");
+  assert.ok(!doc.find(n=>n.name==="coach-feedback"));
+  click("Show a hint");
+  assert.match(doc.text(),/Was that helpful\?/);
+  choose("coach-feedback","tooMuch");
+  assert.match(doc.text(),/Suggested coaching rule: Give me one next step/);
+  assert.ok(!doc.find(n=>n.textContent==="Remove preference"));
+  click("Cancel suggestion");
+  assert.match(doc.text(),/Suggestion dismissed. No preference changed/);
+  choose("coach-feedback","why");
+  click("Confirm for next task");
+  assert.equal(doc.activeElement.id,"feedback-status");
+  assert.match(doc.text(),/This practice hint is unchanged/);
+  assert.match(doc.text(),/Confirmed for your next coached task/);
+  assert.match(doc.text(),/Standard coaching hint/);
+  choose("slot","1");
+  click("Check my answer");
+  assert.ok(!doc.find(n=>n.name==="coach-feedback"));
+  click("Try with my coach");
+  assert.equal(doc.getElementById("hint"),null);
+  click("Show a hint");
+  assert.match(doc.text(),/Why this hint was chosen: you confirmed “Explain the underlying idea”/);
+  assert.match(doc.text(),/Individual time slots can fit/);
+  choose("coach-feedback","check");
+  assert.match(doc.text(),/Suggested coaching rule: Help me check my own work/);
+  assert.match(doc.text(),/Individual time slots can fit/);
+  click("Confirm coaching change");
+  assert.equal(doc.getElementById("hint"),null);
+  assert.equal(doc.activeElement.id,"feedback-status");
+  click("Show a hint");
+  assert.match(doc.text(),/Why this hint was chosen: you confirmed “Help me check my own work”/);
+  assert.match(doc.text(),/15 minutes between the activities/);
+  choose("coach-feedback","helpful");
+  click("Keep current approach");
+  assert.match(doc.text(),/No coaching preference changed/);
+  assert.match(doc.text(),/15 minutes between the activities/);
+  click("Remove preference");
+  assert.equal(doc.getElementById("hint"),null);
+  click("Show a hint");
+  assert.match(doc.text(),/Standard coaching hint/);
+  click("Skip this task");
+  click("Try a new task on my own");
+  assert.ok(!doc.find(n=>n.name==="coach-feedback"));
+  assert.ok(!doc.find(n=>n.tagName==="button"&&/hint/i.test(n.textContent)));
+  doc.restart.emit("click");
+  assert.match(doc.text(),/Can AI help us become more independent/);
+});

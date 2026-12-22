@@ -31,7 +31,7 @@ python --version
 PYTHONPATH=src python -m symbios.cli demo --seed 42 --output data/demo-42
 ```
 
-Open the report with your browser's normal file-open feature. The HTML is standalone, script-free and requires no web server. It uses native expandable sections to inspect the interaction timeline. Relative links navigate to companion exports in the same local directory.
+Open the report with your browser's normal file-open feature. The HTML is standalone, script-free and requires no web server. It starts with a plain-language overview and an explicitly illustrative everyday example. The actual run-derived practice and independent task counts are shown separately. Native expandable sections reveal the technical tables and original interaction timeline only when requested. Relative links navigate to companion exports in the same local directory.
 
 Use a different directory (e.g. `data/demo-43`) to try a different seed. The parent directory must already exist. Existing files/directories are refused, even if empty. If a run fails, the partial event database and any completed exports remain in its new directory. A manifest marked `incomplete` (or still `running` after a disk/process failure) is not a finished run; choose a new directory rather than overwriting it.
 
@@ -39,7 +39,7 @@ Use a different directory (e.g. `data/demo-43`) to try a different seed. The par
 
 | Artifact | What it contains |
 |---|---|
-| `report.html` | Side-by-side observed metrics, missing/excluded counts, model/seed provenance, all 12 matched task timelines, and prior-evidence hyperlinks. |
+| `report.html` | Plain-language overview and run-derived counts, plus expandable detailed metrics, provenance, all 12 matched task timelines and prior-evidence hyperlinks. |
 | `events.sqlite` | Original append-only event log. Use read-only SQLite tools for inspection; do not alter it. |
 | `events.jsonl` | Complete individual event envelopes in session/sequence order, one JSON object per line. |
 | `metrics.json` | Report with task plans, condition/phase/source separation, paired comparisons, missing/exclusion reasons, prompt distribution, and unavailable-measure flags. |
@@ -50,8 +50,8 @@ A successful run measures scorer latency, not participant reaction time. Real pa
 
 ### Suggested walkthrough
 
-1. Open the report. The two tables distinguish immediate training **attempt** correctness from independent held-out **task** correctness. Compare denominators, missing outcomes and assistance counts before comparing percentages.
-2. Expand the first task with different coaching codes (opened by default). The two arms present the same public task and score an initial scripted incorrect submission. In each arm a scripted human-role proposal is separately confirmed. The fixed policy selects a generic hint and the reciprocal policy retrieves the permitted task-scoped rule. Compare the actual subsequent submissions and outcomes.
+1. Open the report. The overview explains the concept without requiring SQL or behavioral science knowledge. Practice **attempt** correctness and independent held-out **task** correctness are separate; missing/excluded counts remain visible. Expand **Technical report and original evidence** for the full metric tables.
+2. Expand a task with different coaching codes (all task traces are closed by default). The two arms present the same public task and score an initial scripted incorrect submission. In each arm a scripted human-role proposal is separately confirmed. The fixed policy selects a generic hint and the reciprocal policy retrieves the permitted task-scoped rule. Compare the actual subsequent submissions and outcomes.
 3. Click an evidence link to jump to the prior numbered event; this verifies that the selected assistance references the confirmed rule (and visible attempt summaries), rather than relying on an unexplained memory update. Session separation and sequence order do not depend on wall-clock ordering.
 4. Expand a transfer task: the condition is unaided and there is no assistance event. The deliberately censored probe has null correctness with an explicit `row_limit` reason, not false correctness.
 5. Open `metrics.csv` in Power BI/Excel or query the JSONL/SQLite records independently. Inspect the full metadata and denominators in `metrics.json`; the HTML is a presentation of the same report, not a separate computation of novel scores.

@@ -55,7 +55,7 @@ macOS/Linux:
 PYTHONPATH=src python -m symbios.cli demo --seed 42 --output data/demo-42
 ```
 
-Open `data/demo-42/report.html` in a browser. The output parent must already exist; use a new output directory each time. The command refuses to overwrite existing files. The seed fixes the synthetic task schedule and script cases, not IDs, timestamps or measured scorer latency.
+Open `data/demo-42/report.html` in a browser. Start with the plain-language walkthrough and simulated results; expand **Technical report and original evidence** for the full scoring and event history. The output parent must already exist; use a new output directory each time. The command refuses to overwrite existing files. The seed fixes the synthetic task schedule and script cases, not IDs, timestamps or measured scorer latency.
 
 ### What the demo produces
 

@@ -109,7 +109,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(parser.unbalanced, [])
         self.assertEqual(len(set(parser.ids)),len(parser.ids))
         self.assertEqual(parser.events,148)
-        self.assertEqual(parser.open_details,1)
+        self.assertEqual(parser.open_details,0)
         for href in parser.hrefs:
             if href.startswith("#"):
                 self.assertIn(href[1:],parser.ids)
@@ -123,6 +123,34 @@ class CliTests(unittest.TestCase):
         self.assertIn("50.0%",text)
         self.assertIn("80.0%",text)
         self.assertIn("1 missing",text)
+
+    def test_plain_language_overview_precedes_collapsed_technical_report(self):
+        cli.create_demo(self.output)
+        page = (self.output/"report.html").read_text(encoding="utf-8")
+        start = page.index('<section class="intro"')
+        boundary = page.index('<details class="technical-report"')
+        overview = page[start:boundary]
+        for phrase in (
+            "Can AI help us learn to do more on our own?",
+            "not a human learning study",
+            "This is not a recorded experiment",
+            "4 of 12", "6 of 12", "4 of 5",
+            "1 missing", "0 excluded",
+            "It does not show that adaptive coaching improves real human learning.",
+        ):
+            self.assertIn(phrase, overview)
+        self.assertEqual(overview.count("4 of 5"), 2)
+        for phrase in ("task_presented", "SELECT ", "Brier score", "model backed"):
+            self.assertNotIn(phrase, overview)
+        self.assertTrue(page[boundary:].startswith('<details class="technical-report" id="technical-report">'))
+        self.assertIn("Interaction evidence", page[boundary:])
+        self.assertIn("Run provenance", page[boundary:])
+        # Missing values remain unmeasured and excluded observations are visible.
+        unobserved = {"value": None, "denominator": 0, "numerator": None, "missing": 2, "excluded": 1}
+        cell = cli._plain_metric(unobserved, "correct independent tasks", "Example", "fixed")
+        self.assertIn("Not measured", cell)
+        self.assertIn("2 missing", cell)
+        self.assertIn("1 excluded", cell)
 
     def test_html_escapes_untrusted_text_and_attributes(self):
         cli.create_demo(self.output)

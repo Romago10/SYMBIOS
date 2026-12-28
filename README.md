@@ -12,6 +12,8 @@ What happens when a person corrects an AI's approach rather than simply correcti
 
 [Try the coaching decision lab](docs/coaching-lab.md) in a terminal as an offline fixture or with a local Ollama model. Review how a proposed, confirmed or removed preference changes permitted assistance; the coach selects bounded actions and uses authored hints. No session data is retained by the lab.
 
+[Try the behavioral hypothesis lab](docs/behavioral-hypothesis-lab.md) to see identical fictional mistakes lead to different observable checks and requested coaching cues. The lab is offline and scripted; no AI inference or human-learning claims. See [research-to-design notes](docs/research-foundations.md) for foundational readings and the proposed owner learning workflow.
+
 ## How it works
 
 ```mermaid

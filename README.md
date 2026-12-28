@@ -10,6 +10,8 @@ What happens when a person corrects an AI's approach rather than simply correcti
 
 [Open the interactive coaching walkthrough](demo/README.md). Download the standalone HTML file or open it from a local checkout. Choose a quick exercise or a more challenging multi-constraint planning route, give feedback on a hint, confirm how you prefer to be helped, see the next requested hint reflect that choice, then try a new task on your own. No AI model, Python setup or account required. This is a prewritten educational demonstration, not human learning evidence.
 
+[Try the coaching decision lab](docs/coaching-lab.md) in a terminal as an offline fixture or with a local Ollama model. Review how a proposed, confirmed or removed preference changes permitted assistance; the coach selects bounded actions and uses authored hints. No session data is retained by the lab.
+
 ## How it works
 
 ```mermaid
